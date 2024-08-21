@@ -1,11 +1,11 @@
 {
   "extensionDescription": {
-    "description": "Extension description",
-    "message": "Chrome extension boilerplate developed with Vite, React and Typescript"
+    "description": "Ask questions about the webpage you are on",
+    "message": "Browser extension that lets you search the contents of the webpage"
   },
   "extensionName": {
-    "description": "Extension name",
-    "message": "Chrome extension boilerplate"
+    "description": "Webpage RAG",
+    "message": "RAG for your browser"
   },
   "toggleTheme": {
     "message": "Toggle theme"
