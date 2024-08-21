@@ -1,63 +1,54 @@
-import '@src/Popup.css';
-import { useStorageSuspense, withErrorBoundary, withSuspense } from '@extension/shared';
-import { exampleThemeStorage } from '@extension/storage';
-import type { ComponentPropsWithoutRef } from 'react';
+import { useState, useEffect } from 'react';
+import LoadingSpinner from './LoadingSpinner';
+import ChatWindow from './ChatWindow';
+import type { JinaAIResponse } from '@extension/shared';
+import SettingsIcon from './SettingsIcon';
 
-const Popup = () => {
-  const theme = useStorageSuspense(exampleThemeStorage);
-  const isLight = theme === 'light';
-  const logo = isLight ? 'popup/logo_vertical.svg' : 'popup/logo_vertical_dark.svg';
+function Popup() {
+  const [isLoading, setIsLoading] = useState(true);
+  const [result, setResult] = useState<JinaAIResponse | null>(null);
 
-  const injectContentScript = async () => {
-    const [tab] = await chrome.tabs.query({ currentWindow: true, active: true });
+  useEffect(() => {
+    processCurrentTab();
+  }, []);
 
-    await chrome.scripting
-      .executeScript({
-        target: { tabId: tab.id! },
-        files: ['/content-runtime/index.iife.js'],
-      })
-      .catch(err => {
-        if (err.message.includes('Cannot access a chrome:// URL')) {
-          alert('You cannot inject script here!');
-        }
-      });
+  const processCurrentTab = () => {
+    chrome.runtime.sendMessage({ action: 'processCurrentTab' }, response => {
+      setResult(response);
+      setIsLoading(false);
+    });
+  };
+
+  const openSettings = () => {
+    chrome.runtime.openOptionsPage();
   };
 
   return (
-    <div className={`App ${isLight ? 'bg-slate-50' : 'bg-gray-800'}`}>
-      <header className={`App-header ${isLight ? 'text-gray-900' : 'text-gray-100'}`}>
-        <img src={chrome.runtime.getURL(logo)} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>pages/popup/src/Popup.tsx</code>
-        </p>
+    <div className="w-auto h-[600px] flex flex-col bg-white">
+      <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
+        <h1 className="text-2xl font-bold">WebRAG</h1>
         <button
-          className={
-            'font-bold mt-4 py-1 px-4 rounded shadow hover:scale-105 ' +
-            (isLight ? 'bg-blue-200 text-black' : 'bg-gray-700 text-white')
-          }
-          onClick={injectContentScript}>
-          Click to inject Content Script
+          onClick={openSettings}
+          className="text-white hover:bg-blue-700 p-2 rounded-full focus:outline-none focus:ring-2 focus:ring-white">
+          <SettingsIcon />
         </button>
-        <ToggleButton>Toggle theme</ToggleButton>
-      </header>
+      </div>
+      <div className="flex-grow flex flex-col justify-center items-center p-4">
+        {isLoading ? (
+          <div className="flex flex-col items-center">
+            <LoadingSpinner />
+            <p className="mt-4 text-gray-600">Processing current tab...</p>
+          </div>
+        ) : result ? (
+          <div className="w-full h-full">
+            <ChatWindow initialContent={result} />
+          </div>
+        ) : (
+          <p className="text-red-500">Error processing tab. Please try again.</p>
+        )}
+      </div>
     </div>
   );
-};
+}
 
-const ToggleButton = (props: ComponentPropsWithoutRef<'button'>) => {
-  const theme = useStorageSuspense(exampleThemeStorage);
-  return (
-    <button
-      className={
-        props.className +
-        ' ' +
-        'font-bold mt-4 py-1 px-4 rounded shadow hover:scale-105 ' +
-        (theme === 'light' ? 'bg-white text-black shadow-black' : 'bg-black text-white')
-      }
-      onClick={exampleThemeStorage.toggle}>
-      {props.children}
-    </button>
-  );
-};
-
-export default withErrorBoundary(withSuspense(Popup, <div> Loading ... </div>), <div> Error Occur </div>);
+export default Popup;
