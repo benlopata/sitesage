@@ -41,10 +41,10 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({ storage, label, linkUrl, them
 
   return (
     <div className="mb-8">
-      <h2 className="text-xl font-semibold mb-2">{label} API Key</h2>
+      <h2 className="text-2xl font-medium mb-2">{label} API Key</h2>
       {apiKey ? (
         <div>
-          <p>API Key is set</p>
+          <h3 className="text-lg mb-3">API Key is set</h3>
           <Button onClick={handleDelete} theme={theme}>
             Delete {label} API Key
           </Button>
@@ -64,8 +64,8 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({ storage, label, linkUrl, them
       )}
       {status && <p className="text-green-500">{status}</p>}
       {linkUrl && (
-        <p className="text-sm mt-1">
-          Don&apos;'t have a {label} API key?{' '}
+        <p className="text-xs mt-2">
+          {`Don't have a ${label} API key? `}
           <a href={linkUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
             Get one here
           </a>
@@ -81,7 +81,7 @@ const Options = () => {
 
   return (
     <div className={`App-container ${isLight ? 'text-gray-900 bg-slate-50' : 'text-gray-100 bg-gray-800'}`}>
-      <h1 className="text-2xl font-bold mb-4">WebRAG Settings</h1>
+      <h1 className="text-3xl font-bold mb-6">SiteSage Settings</h1>
 
       <ApiKeyInput storage={anthropicApiKeyStorage} label="Anthropic" theme={theme} />
       <ApiKeyInput storage={jinaApiKeyStorage} label="Jina AI" linkUrl="https://jina.ai/" theme={theme} />
