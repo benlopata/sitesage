@@ -13,6 +13,7 @@ function Popup() {
   }, []);
 
   const processCurrentTab = () => {
+    console.log('processing page contents.');
     chrome.runtime.sendMessage({ action: 'processCurrentTab' }, response => {
       setResult(response);
       setIsLoading(false);
@@ -37,7 +38,7 @@ function Popup() {
         {isLoading ? (
           <div className="flex flex-col items-center">
             <LoadingSpinner />
-            <p className="mt-4 text-gray-600">Processing current tab...</p>
+            <p className="mt-4 text-gray-600">Reading page contents...</p>
           </div>
         ) : result ? (
           <div className="w-full h-full">

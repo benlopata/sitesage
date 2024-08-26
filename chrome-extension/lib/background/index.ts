@@ -1,15 +1,23 @@
 import type { JinaAIResponse } from '@extension/shared';
 
-// let ANTHROPIC_API_KEY: string | null = null;
+let ANTHROPIC_API_KEY: string | undefined;
+let JINA_API_KEY: string | undefined;
 
-const JINA_API_KEY: string = process.env.JINA_API_KEY || '';
-if (!JINA_API_KEY) {
-  console.error('JINA_API_KEY is not set in the .env file');
-}
-const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
-if (!ANTHROPIC_API_KEY) {
-  console.error('ANTHROPIC_API_KEY is not set in the .env file');
-}
+chrome.storage.sync.get(['anthropicApiKey', 'jinaApiKey'], result => {
+  ANTHROPIC_API_KEY = result.anthropicApiKey;
+  JINA_API_KEY = result.jinaApiKey;
+});
+
+chrome.storage.onChanged.addListener((changes, namespace) => {
+  if (namespace === 'sync') {
+    if (changes.anthropicApiKey) {
+      ANTHROPIC_API_KEY = changes.anthropicApiKey.newValue;
+    }
+    if (changes.jinaApiKey) {
+      JINA_API_KEY = changes.jinaApiKey.newValue;
+    }
+  }
+});
 
 chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
   if (request.action === 'processQuery') {
@@ -33,25 +41,6 @@ chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
   return false;
 });
 
-function getCurrentTabUrl(): Promise<string | null> {
-  return new Promise(resolve => {
-    chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
-      const url = tabs[0]?.url;
-      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-        resolve(url);
-      } else {
-        resolve(null);
-      }
-    });
-  });
-}
-// For getting API key from browser storage.
-// chrome.storage.onChanged.addListener((changes, namespace) => {
-//   if (namespace === 'sync' && changes.anthropicApiKey) {
-//     ANTHROPIC_API_KEY = changes.anthropicApiKey.newValue;
-//   }
-// });
-
 const processQuery = async (query: string, context: string): Promise<string> => {
   if (!ANTHROPIC_API_KEY) {
     return 'Please set your Anthropic API key in the extension settings.';
@@ -63,7 +52,11 @@ const processQuery = async (query: string, context: string): Promise<string> => 
     system: [
       {
         type: 'text',
-        text: "You are a helpful assistant. Use the provided context to answer the user's query.",
+        text: `You are a helpful assistant. Use the provided context to answer the user's query. I will give you a cookie for using bolding, headings/subheadings and separators, and I will take five cookies away if your response mentions 'Here is' or other prefacing descriptors.`,
+      },
+      {
+        type: 'text',
+        text: `DO NOT preface your reply with a description and DO NOT repeat the user's question, simply provide the information the user is requesting.`,
       },
       {
         type: 'text',
@@ -71,10 +64,8 @@ const processQuery = async (query: string, context: string): Promise<string> => 
         cache_control: { type: 'ephemeral' },
       },
     ],
-    messages: [{ role: 'user', content: `Query: ${query}` }],
+    messages: [{ role: 'user', content: `Query: ${query}. Be sure to use markdown formatting.` }],
   };
-
-  console.log('Request body:', JSON.stringify(requestBody, null, 2));
 
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -89,9 +80,6 @@ const processQuery = async (query: string, context: string): Promise<string> => 
     });
 
     const responseText = await response.text();
-    console.log('Response status:', response.status);
-    console.log('Response headers:', JSON.stringify(Object.fromEntries(response.headers), null, 2));
-    console.log('Response body:', responseText);
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}, message: ${responseText}`);
@@ -99,22 +87,33 @@ const processQuery = async (query: string, context: string): Promise<string> => 
 
     const data = JSON.parse(responseText);
 
-    if (!data.content || !data.content[0] || !data.content[0].text) {
+    if (!data.content || !Array.isArray(data.content) || data.content.length === 0 || !data.content[0].text) {
       throw new Error('Unexpected response structure from Anthropic API');
     }
 
     return data.content[0].text;
   } catch (error) {
-    console.error('Error processing query:', error);
-    return `Error processing query: ${error.message}. Please try again or check your API key.`;
+    console.error('An unexpected error occurred.', error);
+    if (error instanceof Error) {
+      return `Error processing query: ${error.message}. Please try again or check your API key.`;
+    } else {
+      return `An unknown error occurred. Please try again or check your API key.`;
+    }
   }
 };
 
-const headers: { [key: string]: string } = {
-  Accept: 'text/event-stream',
-  Authorization: `Bearer ${JINA_API_KEY}`,
-  'X-With-Links-Summary': 'true',
-};
+function getCurrentTabUrl(): Promise<string | null> {
+  return new Promise(resolve => {
+    chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+      const url = tabs[0]?.url;
+      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+        resolve(url);
+      } else {
+        resolve(null);
+      }
+    });
+  });
+}
 
 async function processCurrentTab(): Promise<JinaAIResponse | null> {
   const url = await getCurrentTabUrl();
@@ -133,6 +132,11 @@ async function processCurrentTab(): Promise<JinaAIResponse | null> {
   }
 
   try {
+    const headers: { [key: string]: string } = {
+      Accept: 'text/event-stream',
+      Authorization: `Bearer ${JINA_API_KEY}`,
+      // 'X-With-Links-Summary': 'true',
+    };
     const response = await fetch(jinaUrl, { headers });
     const data = await response.text();
 
@@ -151,9 +155,8 @@ async function processCurrentTab(): Promise<JinaAIResponse | null> {
       }
     });
 
-    // Format the content for better markdown display
     if (content) {
-      content = content.replace(/\n/g, '<br>'); // Replace single newlines with <br>
+      content = content.replace(/\n/g, '<br>');
     }
 
     const result: JinaAIResponse = { title, content };
