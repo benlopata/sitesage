@@ -27,7 +27,7 @@ function Popup() {
   return (
     <div className="w-auto h-[600px] flex flex-col bg-white">
       <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
-        <h1 className="text-2xl font-bold">WebRAG</h1>
+        <h1 className="text-2xl font-bold">SiteSage</h1>
         <button
           onClick={openSettings}
           className="text-white hover:bg-blue-700 p-2 rounded-full focus:outline-none focus:ring-2 focus:ring-white">

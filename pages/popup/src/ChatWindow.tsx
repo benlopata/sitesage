@@ -1,7 +1,6 @@
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { JinaAIResponse } from '@extension/shared';
 import Markdown from 'markdown-to-jsx';
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import './ChatWindow.css';
 import debounce from 'lodash/debounce';
 
 interface ChatWindowProps {
@@ -85,7 +84,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent }) => {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit(e as any);
+      handleSubmit(e as React.FormEvent);
     }
   };
 

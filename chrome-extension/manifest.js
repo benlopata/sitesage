@@ -36,13 +36,22 @@ const manifest = deepmerge(
     },
     action: {
       default_popup: 'popup/index.html',
-      default_icon: 'icon-34.png',
+      default_icon: 'SiteSage-icon.png',
+    },
+    commands: {
+      _execute_action: {
+        suggested_key: {
+          default: 'Ctrl+Shift+F',
+          mac: 'Command+Shift+F',
+        },
+        description: 'Open the extension',
+      },
     },
     chrome_url_overrides: {
       newtab: 'new-tab/index.html',
     },
     icons: {
-      128: 'icon-128.png',
+      128: 'SiteSage-icon.png',
     },
     content_scripts: [
       {
@@ -61,7 +70,7 @@ const manifest = deepmerge(
     devtools_page: 'devtools/index.html',
     web_accessible_resources: [
       {
-        resources: ['*.js', '*.css', '*.svg', 'icon-128.png', 'icon-34.png'],
+        resources: ['*.js', '*.css', '*.svg', 'SiteSage-icon.png'],
         matches: ['*://*/*'],
       },
     ],

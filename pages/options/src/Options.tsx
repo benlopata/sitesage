@@ -62,7 +62,7 @@ const Options = () => {
 
   return (
     <div className={`App-container ${isLight ? 'text-gray-900 bg-slate-50' : 'text-gray-100 bg-gray-800'}`}>
-      <h1 className="text-2xl font-bold mb-4">WebRAG Settings</h1>
+      <h1 className="text-2xl font-bold mb-4">SiteSage Settings</h1>
 
       <div className="mb-8">
         <h2 className="text-xl font-semibold mb-2">Anthropic API Key</h2>
@@ -77,7 +77,7 @@ const Options = () => {
             placeholder="Enter Anthropic API Key"
           />
           <Button type="submit" theme={theme} className="mr-2">
-            {anthropicApiKey ? 'Update' : 'Save'} Anthropic API Key
+            {anthropicApiKey && anthropicApiKey.length ? 'Update' : 'Save'} Anthropic API Key
           </Button>
           {anthropicApiKey && (
             <Button onClick={handleDeleteAnthropicKey} theme={theme}>
@@ -101,7 +101,7 @@ const Options = () => {
             placeholder="Enter Jina AI API Key"
           />
           <Button type="submit" theme={theme} className="mr-2">
-            {jinaApiKey ? 'Update' : 'Save'} Jina AI API Key
+            {jinaApiKey && jinaApiKey.length ? 'Update' : 'Save'} Jina AI API Key
           </Button>
           {jinaApiKey && (
             <Button onClick={handleDeleteJinaKey} theme={theme}>

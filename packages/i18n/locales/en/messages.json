@@ -1,11 +1,11 @@
 {
   "extensionDescription": {
-    "description": "Ask questions about the webpage you are on",
-    "message": "Browser extension that lets you search the contents of the webpage"
+    "description": "AI-Powered Search For Your Browser",
+    "message": "Lets you search anything about contents of the webpage!"
   },
   "extensionName": {
-    "description": "Webpage RAG",
-    "message": "RAG for your browser"
+    "description": "SiteSage",
+    "message": "AI Search For Your Browser"
   },
   "toggleTheme": {
     "message": "Toggle theme"

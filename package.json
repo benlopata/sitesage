@@ -1,7 +1,7 @@
 {
-  "name": "webrag",
+  "name": "SiteSage",
   "version": "0.3.1",
-  "description": "RAG for your browser",
+  "description": "SiteSage",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +31,8 @@
     "@types/lodash": "^4.17.7",
     "lodash": "^4.17.21",
     "markdown-to-jsx": "^7.5.0",
-    "react": "18.3.1"
+    "react": "18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.270",

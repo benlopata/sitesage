@@ -160,7 +160,6 @@ async function processCurrentTab(): Promise<JinaAIResponse | null> {
     }
 
     const result: JinaAIResponse = { title, content };
-    console.log('Formatted data:', result);
     return result;
   } catch (error) {
     console.error('Error:', error);
