@@ -1,0 +1,113 @@
+import type { ChatMessage } from '@extension/shared';
+
+const DB_NAME = 'SiteSageDB';
+const URL_STORE_NAME = 'urlHistory';
+const CHAT_STORE_NAME = 'recentChat';
+const DB_VERSION = 1;
+
+export interface URLHistoryDBItem {
+  url: string;
+  lastVisited: number;
+  vectorizedSummary: number[]; // This will be implemented later
+}
+
+export interface ChatHistoryDBItem {
+  messages: ChatMessage[];
+  queries: string[];
+}
+
+let db: IDBDatabase | null = null;
+
+const openDB = (): Promise<IDBDatabase> => {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      db = request.result;
+      resolve(db);
+    };
+
+    request.onupgradeneeded = event => {
+      const db = (event.target as IDBOpenDBRequest).result;
+      if (!db.objectStoreNames.contains(URL_STORE_NAME)) {
+        db.createObjectStore(URL_STORE_NAME, { keyPath: 'url' });
+      }
+      if (!db.objectStoreNames.contains(CHAT_STORE_NAME)) {
+        db.createObjectStore(CHAT_STORE_NAME, { keyPath: 'id' });
+      }
+    };
+  });
+};
+
+export const indexedDBStorage = {
+  async init(): Promise<void> {
+    if (!db) {
+      db = await openDB();
+      console.log('IndexedDB initialized successfully');
+    }
+  },
+
+  async addURLVisit(item: URLHistoryDBItem): Promise<void> {
+    if (!db) await this.init();
+    return new Promise((resolve, reject) => {
+      const transaction = db!.transaction(URL_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(URL_STORE_NAME);
+      const request = store.put(item);
+
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve();
+    });
+  },
+
+  async getURLHistory(): Promise<URLHistoryDBItem[]> {
+    if (!db) await this.init();
+    return new Promise<URLHistoryDBItem[]>((resolve, reject) => {
+      const transaction = db!.transaction(URL_STORE_NAME, 'readonly');
+      const store = transaction.objectStore(URL_STORE_NAME);
+      const request = store.getAll();
+
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  },
+
+  async getRecentChatHistory(): Promise<ChatHistoryDBItem | undefined> {
+    if (!db) await this.init();
+    return new Promise((resolve, reject) => {
+      const transaction = db!.transaction(CHAT_STORE_NAME, 'readonly');
+      const store = transaction.objectStore(CHAT_STORE_NAME);
+      const request = store.get('recent');
+
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  },
+
+  async setRecentChatHistory(chatHistory: ChatHistoryDBItem): Promise<void> {
+    if (!db) await this.init();
+    return new Promise((resolve, reject) => {
+      const transaction = db!.transaction(CHAT_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(CHAT_STORE_NAME);
+      const request = store.put({ id: 'recent', ...chatHistory });
+
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve();
+    });
+  },
+
+  async clearAllData(): Promise<void> {
+    if (!db) await this.init();
+    return new Promise((resolve, reject) => {
+      const transaction = db!.transaction([URL_STORE_NAME, CHAT_STORE_NAME], 'readwrite');
+      const urlStore = transaction.objectStore(URL_STORE_NAME);
+      const chatStore = transaction.objectStore(CHAT_STORE_NAME);
+
+      urlStore.clear();
+      chatStore.clear();
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  },
+};

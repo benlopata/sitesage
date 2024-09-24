@@ -1,4 +1,5 @@
 import type { StorageEnum } from './enums';
+import type { ChatMessageContent, ChatHistoryItemContent } from '@extension/shared';
 
 export type ValueOrUpdate<D> = D | ((prev: D) => Promise<D> | D);
 
@@ -14,6 +15,14 @@ export type Theme = 'light' | 'dark';
 export type ThemeStorage = BaseStorage<Theme> & {
   toggle: () => Promise<void>;
 };
+
+export type IsChatHistoryEnabled = BaseStorage<boolean> & {
+  toggle: () => Promise<void>;
+};
+
+export type ChatMessageStorage = BaseStorage<ChatMessageContent>;
+
+export type ChatHistoryItemStorage = BaseStorage<ChatHistoryItemContent>;
 
 export type StorageConfig<D = string> = {
   /**

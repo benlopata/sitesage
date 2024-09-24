@@ -4,7 +4,10 @@
     "outDir": "dist",
     "jsx": "react-jsx",
     "baseUrl": ".",
-    "types": ["chrome"]
+    "types": ["chrome"],
+    "paths": {
+      "@extension/*": ["packages/*"]
+    }
   },
   "include": ["index.ts", "lib"]
 }

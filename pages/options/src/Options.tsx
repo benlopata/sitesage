@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import '@src/Options.css';
 import { useStorageSuspense, withErrorBoundary, withSuspense } from '@extension/shared';
-import { exampleThemeStorage } from '@extension/storage';
-import { anthropicApiKeyStorage, jinaApiKeyStorage } from '@extension/storage/lib/apiKeyStorage';
-import { Button } from '@extension/ui';
+import {
+  exampleThemeStorage,
+  anthropicApiKeyStorage,
+  jinaApiKeyStorage,
+  isChatHistoryEnabled,
+} from '@extension/storage';
+import { Button, ToggleSwitch } from '@extension/ui';
 
 interface ApiKeyInputProps {
   storage: {
@@ -78,6 +82,7 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({ storage, label, linkUrl, them
 const Options = () => {
   const theme = useStorageSuspense(exampleThemeStorage);
   const isLight = theme === 'light';
+  const chatHistoryEnabled = useStorageSuspense(isChatHistoryEnabled);
 
   return (
     <div className={`App-container ${isLight ? 'text-gray-900 bg-slate-50' : 'text-gray-100 bg-gray-800'}`}>
@@ -86,6 +91,15 @@ const Options = () => {
       <ApiKeyInput storage={anthropicApiKeyStorage} label="Anthropic" theme={theme} />
       <ApiKeyInput storage={jinaApiKeyStorage} label="Jina AI" linkUrl="https://jina.ai/" theme={theme} />
 
+      <section>
+        <h2>Feature Settings</h2>
+        <ToggleSwitch
+          label="Enable Chat History"
+          checked={chatHistoryEnabled}
+          onChange={() => isChatHistoryEnabled.toggle()}
+        />
+        <p className="text-sm text-gray-500">When enabled, your chat history will be saved for each page you visit.</p>
+      </section>
       <div className="mt-8">
         <Button className="mt-4" onClick={exampleThemeStorage.toggle} theme={theme}>
           Toggle theme
