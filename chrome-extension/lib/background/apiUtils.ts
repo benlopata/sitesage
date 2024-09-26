@@ -42,7 +42,7 @@ export async function makeAnthropicRequest(apiKey: string, requestBody: Anthropi
   }
 }
 
-export async function makeJinaRequest(apiKey: string, url: string): Promise<JinaAIResponse | null> {
+export async function makeJinaRequest(apiKey: string, url: string): Promise<Omit<JinaAIResponse, 'chatHistory'>> {
   const jinaUrl = `https://r.jina.ai/${url}`;
 
   const headers = {

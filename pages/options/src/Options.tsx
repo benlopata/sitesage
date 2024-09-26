@@ -1,13 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import '@src/Options.css';
 import { useStorageSuspense, withErrorBoundary, withSuspense } from '@extension/shared';
-import {
-  exampleThemeStorage,
-  anthropicApiKeyStorage,
-  jinaApiKeyStorage,
-  isChatHistoryEnabled,
-} from '@extension/storage';
-import { Button, ToggleSwitch } from '@extension/ui';
+import { exampleThemeStorage, anthropicApiKeyStorage, jinaApiKeyStorage } from '@extension/storage';
+import { Button } from '@extension/ui';
 
 interface ApiKeyInputProps {
   storage: {
@@ -82,7 +77,25 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({ storage, label, linkUrl, them
 const Options = () => {
   const theme = useStorageSuspense(exampleThemeStorage);
   const isLight = theme === 'light';
-  const chatHistoryEnabled = useStorageSuspense(isChatHistoryEnabled);
+  const [clearStatus, setClearStatus] = useState('');
+
+  const handleClearData = async () => {
+    try {
+      const response = await new Promise<{ success: boolean; error?: string }>(resolve => {
+        chrome.runtime.sendMessage({ action: 'clearAllData' }, resolve);
+      });
+
+      if (response.success) {
+        setClearStatus('All data cleared successfully!');
+      } else {
+        setClearStatus(`Error clearing data: ${response.error}`);
+      }
+    } catch (error) {
+      setClearStatus(`Error clearing data: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+
+    setTimeout(() => setClearStatus(''), 3000);
+  };
 
   return (
     <div className={`App-container ${isLight ? 'text-gray-900 bg-slate-50' : 'text-gray-100 bg-gray-800'}`}>
@@ -91,15 +104,22 @@ const Options = () => {
       <ApiKeyInput storage={anthropicApiKeyStorage} label="Anthropic" theme={theme} />
       <ApiKeyInput storage={jinaApiKeyStorage} label="Jina AI" linkUrl="https://jina.ai/" theme={theme} />
 
-      <section>
-        <h2>Feature Settings</h2>
-        <ToggleSwitch
-          label="Enable Chat History"
-          checked={chatHistoryEnabled}
-          onChange={() => isChatHistoryEnabled.toggle()}
-        />
-        <p className="text-sm text-gray-500">When enabled, your chat history will be saved for each page you visit.</p>
+      <section className="mb-8">
+        <h2 className="text-2xl font-medium mb-2">Data Management</h2>
+        <p className="text-sm text-gray-500 mb-4">
+          SiteSage saves your chat history for each page you visit to provide a better user experience.
+        </p>
+
+        <h3 className="text-xl font-medium mb-2">Clear Data</h3>
+        <Button onClick={handleClearData} theme={theme}>
+          Clear All Stored Data
+        </Button>
+        {clearStatus && <p className={`mt-2 ${isLight ? 'text-green-600' : 'text-green-400'}`}>{clearStatus}</p>}
+        <p className="text-sm text-gray-500 mt-2">
+          This will clear all stored chat histories and URL visit data. This action cannot be undone.
+        </p>
       </section>
+
       <div className="mt-8">
         <Button className="mt-4" onClick={exampleThemeStorage.toggle} theme={theme}>
           Toggle theme

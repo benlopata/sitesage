@@ -2,8 +2,8 @@ import type { ChatMessage } from '@extension/shared';
 
 const DB_NAME = 'SiteSageDB';
 const URL_STORE_NAME = 'urlHistory';
-const CHAT_STORE_NAME = 'recentChat';
-const DB_VERSION = 1;
+const CHAT_STORE_NAME = 'chatHistory';
+const DB_VERSION = 2;
 
 export interface URLHistoryDBItem {
   url: string;
@@ -12,8 +12,10 @@ export interface URLHistoryDBItem {
 }
 
 export interface ChatHistoryDBItem {
+  id: string; // This will be the URL
   messages: ChatMessage[];
   queries: string[];
+  lastUpdated: number;
 }
 
 let db: IDBDatabase | null = null;
@@ -72,27 +74,27 @@ export const indexedDBStorage = {
     });
   },
 
-  async getRecentChatHistory(): Promise<ChatHistoryDBItem | undefined> {
+  async getChatHistory(id: string): Promise<ChatHistoryDBItem | undefined> {
     if (!db) await this.init();
     return new Promise((resolve, reject) => {
       const transaction = db!.transaction(CHAT_STORE_NAME, 'readonly');
       const store = transaction.objectStore(CHAT_STORE_NAME);
-      const request = store.get('recent');
+      const request = store.get(id);
 
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
   },
 
-  async setRecentChatHistory(chatHistory: ChatHistoryDBItem): Promise<void> {
+  async setChatHistory(chatHistory: ChatHistoryDBItem): Promise<void> {
     if (!db) await this.init();
     return new Promise((resolve, reject) => {
       const transaction = db!.transaction(CHAT_STORE_NAME, 'readwrite');
       const store = transaction.objectStore(CHAT_STORE_NAME);
-      const request = store.put({ id: 'recent', ...chatHistory });
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
+      const addRequest = store.put(chatHistory);
+      addRequest.onerror = () => reject(addRequest.error);
+      addRequest.onsuccess = () => resolve();
     });
   },
 

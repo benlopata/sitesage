@@ -5,6 +5,7 @@ import debounce from 'lodash/debounce';
 
 interface ChatWindowProps {
   initialContent: JinaAIResponse;
+  initialQueries: string[];
 }
 
 interface ChatMessage {
@@ -26,37 +27,44 @@ const markdownOptions = {
     li: { props: { className: 'mb-2' } },
     a: { props: { className: 'text-blue-600 hover:underline' } },
     blockquote: { props: { className: 'border-l-4 border-gray-300 pl-4 italic my-4' } },
-    code: { props: { className: 'bg-gray-100 rounded px-1 py-0.5' } },
-    pre: { props: { className: 'bg-gray-100 rounded p-4 mb-4 overflow-x-auto' } },
+    code: {
+      props: {
+        className: (message: ChatMessage) =>
+          message.type === 'user' ? 'bg-blue-700 text-white rounded px-1 py-0.5' : 'bg-gray-100 rounded px-1 py-0.5',
+      },
+    },
+    pre: {
+      props: {
+        className: (message: ChatMessage) =>
+          message.type === 'user'
+            ? 'bg-blue-700 text-white rounded p-4 mb-4 overflow-x-auto'
+            : 'bg-gray-100 rounded p-4 mb-4 overflow-x-auto',
+      },
+    },
+    hr: { props: { className: 'my-8 border-t border-gray-300' } },
   },
 };
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent }) => {
-  const [userQuery, setUserQuery] = useState('');
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [historyIndex, setHistoryIndex] = useState(-1);
+const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries }) => {
+  const [userQuery, setUserQuery] = useState<string>('');
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>(initialContent.chatHistory.messages || []);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isQueriesExpanded, setIsQueriesExpanded] = useState<boolean>(true);
+  const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-    }
-  }, [chatHistory]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userQuery.trim() || isLoading) return;
-
     setIsLoading(true);
+    setIsQueriesExpanded(false);
     const newQuestion: ChatMessage = { type: 'user', content: userQuery };
     setChatHistory(prev => [...prev, newQuestion, { type: 'ai', content: '...' }]);
     setUserQuery('');
-    const placeholderIndex = chatHistory.length + 1;
 
     try {
-      const response = await new Promise<string>(resolve => {
+      const response = await new Promise<string | { error: string }>(resolve => {
         chrome.runtime.sendMessage(
           { action: 'processQuery', query: userQuery, context: initialContent.content },
           response => {
@@ -67,24 +75,30 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent }) => {
 
       setChatHistory(prev => {
         const newHistory = [...prev];
-        newHistory[placeholderIndex] = { type: 'ai', content: response };
+        if (typeof response === 'string') {
+          newHistory[newHistory.length - 1] = { type: 'ai', content: response };
+        } else {
+          newHistory[newHistory.length - 1] = { type: 'ai', content: `Error: ${response.error}` };
+        }
         return newHistory;
       });
     } catch (error) {
       console.error('Error processing query:', error);
       setChatHistory(prev => {
         const newHistory = [...prev];
-        newHistory[placeholderIndex] = { type: 'ai', content: 'Error processing query. Please try again.' };
+        newHistory[newHistory.length - 1] = { type: 'ai', content: 'Error processing query. Please try again.' };
         return newHistory;
       });
     } finally {
       setIsLoading(false);
+      setHistoryIndex(-1);
     }
   };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit(e as React.FormEvent);
+      handleSubmit(e as unknown as React.FormEvent);
     }
   };
 
@@ -117,53 +131,70 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent }) => {
 
   const debouncedAdjustTextareaHeight = useMemo(() => debounce(adjustTextareaHeight, 100), [adjustTextareaHeight]);
 
-  const memoizedChatHistory = useMemo(
-    () =>
-      chatHistory.map((message, index) => (
-        <div
-          key={`chat-${index}`}
-          className={`p-3 rounded-lg ${message.type === 'user' ? 'bg-blue-100 ml-auto' : 'bg-gray-100'} max-w-3/4`}>
-          <Markdown options={markdownOptions}>{message.content}</Markdown>
-        </div>
-      )),
-    [chatHistory],
-  );
+  useEffect(() => {
+    debouncedAdjustTextareaHeight();
+  }, [userQuery, debouncedAdjustTextareaHeight]);
+
+  const toggleQueriesExpanded = () => {
+    setIsQueriesExpanded(prev => !prev);
+  };
 
   return (
     <div className="flex flex-col h-full">
-      <div className="bg-gray-100 p-4 rounded-t-lg">
-        <h2 className="text-xl font-semibold">{initialContent.title}</h2>
+      {initialContent.title && (
+        <h1 className="text-xl font-bold p-4 bg-gray-100 text-center">{initialContent.title}</h1>
+      )}
+      <div className="flex-grow overflow-y-auto p-4" ref={chatContainerRef}>
+        {chatHistory.map((message, index) => (
+          <div key={index} className={`mb-4 ${message.type === 'user' ? 'text-right' : 'text-left'}`}>
+            <div
+              className={`inline-block p-2 rounded-lg ${
+                message.type === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-200'
+              }`}>
+              <Markdown options={markdownOptions}>{message.content}</Markdown>
+            </div>
+          </div>
+        ))}
       </div>
-      <div ref={chatContainerRef} className="flex-grow overflow-y-auto p-4 space-y-4">
-        {memoizedChatHistory}
-      </div>
-      <form onSubmit={handleSubmit} className="p-4 bg-white border-t">
-        <div className="flex space-x-2">
+      <div className="p-4 border-t">
+        <div className="mb-4">
+          <button
+            onClick={toggleQueriesExpanded}
+            className="w-full px-3 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300 transition-colors">
+            {isQueriesExpanded ? 'Hide Suggested Queries' : 'Show Suggested Queries'}
+          </button>
+          {isQueriesExpanded && initialQueries.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {initialQueries.map((query, index) => (
+                <button
+                  key={index}
+                  onClick={() => setUserQuery(query)}
+                  className="px-3 py-1 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200 transition-colors">
+                  {query}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <form onSubmit={handleSubmit} className="flex items-center">
           <textarea
             ref={textareaRef}
+            className="flex-grow p-2 border rounded-lg resize-none"
+            rows={1}
             value={userQuery}
             onChange={e => setUserQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             onKeyUp={handleKeyUp}
-            onInput={debouncedAdjustTextareaHeight}
-            placeholder="What would you like to know?"
-            className="flex-grow p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y min-h-[40px] max-h-[200px]"
-            disabled={isLoading}
-            rows={2}
-            style={{ overflow: 'hidden', resize: 'none' }}
-            aria-label="Chat input"
+            placeholder="Type your message..."
           />
           <button
             type="submit"
-            className={`bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              isLoading ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
-            disabled={isLoading}
-            aria-label="Send message">
+            className="ml-2 px-4 py-2 bg-blue-500 text-white rounded-lg disabled:bg-gray-400"
+            disabled={isLoading || !userQuery.trim()}>
             {isLoading ? 'Sending...' : 'Send'}
           </button>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
   );
 };

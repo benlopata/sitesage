@@ -1,9 +1,16 @@
-export interface JinaAIResponse {
+export interface ChatHistoryResponse {
+  url: string;
+  chatHistory: {
+    messages: ChatMessage[];
+    queries: string[];
+  };
+}
+
+export interface JinaAIResponse extends ChatHistoryResponse {
   answer?: string;
   links_summary?: string[];
   content?: string;
   title?: string;
-  url: string;
 }
 
 export interface AnthropicRequestBody {

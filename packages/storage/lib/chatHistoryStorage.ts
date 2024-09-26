@@ -10,7 +10,6 @@ export const chatHistoryStorage = {
       vectorizedSummary,
       lastVisited: Date.now(),
     };
-    console.log(`in storage handler, logging ${JSON.stringify(item)}`);
     await indexedDBStorage.addURLVisit(item);
   },
 
@@ -18,13 +17,12 @@ export const chatHistoryStorage = {
     return await indexedDBStorage.getURLHistory();
   },
 
-  setRecentChatHistory: async (chatHistory: ChatHistoryDBItem): Promise<void> => {
-    console.log(`in storage handler, setting ${JSON.stringify(chatHistory)}`);
-    await indexedDBStorage.setRecentChatHistory(chatHistory);
+  setChatHistory: async (chatHistory: ChatHistoryDBItem): Promise<void> => {
+    await indexedDBStorage.setChatHistory(chatHistory);
   },
 
-  getRecentChatHistory: async (): Promise<ChatHistoryDBItem | undefined> => {
-    return await indexedDBStorage.getRecentChatHistory();
+  getChatHistory: async (id: string): Promise<ChatHistoryDBItem | undefined> => {
+    return await indexedDBStorage.getChatHistory(id);
   },
 
   clearAllData: async (): Promise<void> => {

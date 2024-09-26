@@ -1,19 +1,23 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import LoadingSpinner from './LoadingSpinner';
 import ChatWindow from './ChatWindow';
-import type { JinaAIResponse } from '@extension/shared';
+import type { JinaAIResponse, ChatHistoryResponse } from '@extension/shared';
 import SettingsIcon from './SettingsIcon';
 
+type ResponseType = JinaAIResponse | ChatHistoryResponse | { error: string };
+
 function Popup() {
-  const [pageContentLoading, setPageContentLoading] = useState(true);
-  const [queriesLoading, setQueriesLoading] = useState(false);
-  const [result, setResult] = useState<JinaAIResponse | null>(null);
-  const [initialQueries, setInitialQueries] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState('Processing current page...');
+  const [result, setResult] = useState<ResponseType | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let timeoutId: number;
+
     const processCurrentTab = async () => {
       try {
-        const response: JinaAIResponse = await new Promise((resolve, reject) => {
+        const response: ResponseType = await new Promise((resolve, reject) => {
           chrome.runtime.sendMessage({ action: 'processCurrentTab' }, response => {
             if (chrome.runtime.lastError) {
               console.error('Runtime error:', chrome.runtime.lastError);
@@ -24,77 +28,68 @@ function Popup() {
           });
         });
 
-        setResult(response);
-        console.log(`JINA API response ${response}`);
-        if (response?.content) {
-          setQueriesLoading(true);
-          await generateInitialQueries(response.content);
+        if ('error' in response) {
+          setError(response.error);
         } else {
-          console.error('No content in response');
-          setPageContentLoading(false);
+          setResult(response);
+          console.log(`API response:`, response);
         }
       } catch (error) {
         console.error('Error processing tab:', error);
-        setPageContentLoading(false);
+        setError(error instanceof Error ? error.message : 'An unexpected error occurred');
       } finally {
-        setPageContentLoading(false);
+        setIsLoading(false);
       }
     };
+
+    const messageListener = (message: { type: string; message: string }) => {
+      if (message.type === 'LOADING_UPDATE') {
+        setLoadingMessage(message.message);
+
+        // Clear any existing timeout
+        if (timeoutId) clearTimeout(timeoutId);
+
+        // Set a new timeout to append "(this could take a while)" after 5 seconds
+        timeoutId = setTimeout(() => {
+          setLoadingMessage(prevMessage => `${prevMessage} (this could take a while)`);
+        }, 3000);
+      }
+    };
+
+    chrome.runtime.onMessage.addListener(messageListener);
     processCurrentTab();
+
+    return () => {
+      chrome.runtime.onMessage.removeListener(messageListener);
+      if (timeoutId) window.clearTimeout(timeoutId);
+    };
   }, []);
 
-  const generateInitialQueries = async (context: string) => {
-    try {
-      const queries: string[] = await new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage({ action: 'generateQueries', context }, response => {
-          if (chrome.runtime.lastError) {
-            console.error('Runtime error:', chrome.runtime.lastError);
-            reject(new Error(chrome.runtime.lastError.message));
-          } else if (!response || !Array.isArray(response) || response.length === 0) {
-            console.error('Invalid response:', response);
-            reject(new Error('Invalid response from query generation'));
-          } else {
-            resolve(response);
-          }
-        });
-      });
-
-      setInitialQueries(queries);
-    } catch (error) {
-      console.error('Error generating initial queries:', error);
-      setInitialQueries(['Error generating initial queries. Please try asking a question.']);
-    } finally {
-      setQueriesLoading(false);
-    }
-  };
   const openSettings = () => {
     chrome.runtime.openOptionsPage();
   };
+
   const renderContent = () => {
-    if (pageContentLoading) {
+    if (isLoading) {
       return (
         <div className="flex flex-col items-center">
           <LoadingSpinner />
-          <p className="mt-4 text-gray-600">Reading page contents...</p>
+          <p className="mt-4 text-gray-600">{loadingMessage}</p>
         </div>
       );
-    } else if (queriesLoading) {
-      return (
-        <div className="flex flex-col items-center">
-          <LoadingSpinner />
-          <p className="mt-4 text-gray-600">Generating questions...</p>
-        </div>
-      );
-    } else if (result && initialQueries.length > 0) {
+    } else if (error) {
+      return <p className="text-red-500">{error}</p>;
+    } else if (result && !('error' in result)) {
       return (
         <div className="w-full h-full">
-          <ChatWindow initialContent={result} initialQueries={initialQueries} />
+          <ChatWindow initialContent={result} initialQueries={result.chatHistory.queries} />
         </div>
       );
     } else {
       return <p className="text-red-500">Error processing tab. Please try again.</p>;
     }
   };
+
   return (
     <div className="w-auto h-[600px] flex flex-col bg-white">
       <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
