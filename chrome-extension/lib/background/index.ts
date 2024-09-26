@@ -48,7 +48,9 @@ chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
     processCurrentTab().then(sendResponse);
     return true;
   } else if (request.action === 'processQuery') {
-    processQuery(request.query, request.context).then(sendResponse);
+    const isHistorySearch = request.query.startsWith('/historysearch');
+    const query = isHistorySearch ? request.query.slice('/historysearch'.length).trim() : request.query;
+    processQuery(query, request.context, isHistorySearch).then(sendResponse);
     return true;
   } else if (request.action === 'generateQueries') {
     generateQueries(request.context).then(sendResponse);
@@ -56,7 +58,11 @@ chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
   }
 });
 
-async function processQuery(query: string, url: string): Promise<string | { error: string }> {
+async function processQuery(
+  query: string,
+  url: string,
+  isHistorySearch: boolean = false,
+): Promise<string | { error: string }> {
   try {
     ANTHROPIC_API_KEY = ANTHROPIC_API_KEY || (await getStorageItem('anthropicApiKey'));
 
@@ -64,10 +70,17 @@ async function processQuery(query: string, url: string): Promise<string | { erro
       return { error: 'Please set your Anthropic API key in the extension settings.' };
     }
 
-    // Use the stored page content
-    const pageContent = currentPageContent[url];
-    if (!pageContent) {
-      return { error: 'Page content not found. Please refresh the page and try again.' };
+    let context: string;
+    if (isHistorySearch) {
+      // Fetch all URL histories and create a context string
+      const urlHistories = await chatHistoryStorage.getURLHistory();
+      context = urlHistories.map(history => `URL: ${history.url}\nSummary: ${history.summary}`).join('\n\n');
+    } else {
+      // Use the stored page content for the current URL
+      context = currentPageContent[url];
+      if (!context) {
+        return { error: 'Page content not found. Please refresh the page and try again.' };
+      }
     }
 
     const requestBody: AnthropicRequestBody = {
@@ -76,48 +89,47 @@ async function processQuery(query: string, url: string): Promise<string | { erro
       system: [
         {
           type: 'text',
-          text: `You are a helpful assistant. Use the provided context to answer the user's query. I will give you a cookie for using bolding, headings/subheadings and separators, and I will take five cookies away if your response mentions 'Here is' or other prefacing descriptors.`,
+          text: isHistorySearch
+            ? `You are an assistant that helps users find relevant web pages based on their query. You will be provided with a list of URLs and their summaries. Return only the URLs that are most relevant to the user's query, separated by newlines. Do not include any other text in your response.`
+            : `You are a helpful assistant. Use the provided context to answer the user's query. Use bolding, headings/subheadings and separators where appropriate. Do not preface your reply with a description and do not repeat the user's question.`,
         },
         {
           type: 'text',
-          text: `DO NOT preface your reply with a description and DO NOT repeat the user's question, simply provide the information the user is requesting.`,
-        },
-        {
-          type: 'text',
-          text: `Context: ${pageContent}
-          ### KEEP IN MIND ###: Scale your output tokens based on the length of the user Query. Go into as much or little detail as implied. For shorter queries such as 'What is %x' , provide a succinct defintion. NEVER preface with 'Here is your answer.' Just provide the answer.`,
+          text: `Context: ${context}`,
           cache_control: { type: 'ephemeral' },
         },
       ],
-      messages: [{ role: 'user' as const, content: `Query: ${query}. Be sure to use markdown formatting.` }],
+      messages: [{ role: 'user', content: `Query: ${query}` }],
     };
 
     const data = await makeAnthropicRequest(ANTHROPIC_API_KEY, requestBody);
     const response = data.content[0].text;
 
-    // Update chat history
-    const chatHistory = (await chatHistoryStorage.getChatHistory(url)) || {
-      id: url,
-      messages: [],
-      queries: [],
-      lastUpdated: Date.now(),
-    };
+    if (!isHistorySearch) {
+      // Update chat history for non-history searches
+      const chatHistory = (await chatHistoryStorage.getChatHistory(url)) || {
+        id: url,
+        messages: [],
+        queries: [],
+        lastUpdated: Date.now(),
+      };
 
-    const newUserMessage: ChatMessage = {
-      type: 'user',
-      content: query,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    const newAIMessage: ChatMessage = {
-      type: 'ai',
-      content: response,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    chatHistory.messages.push(newUserMessage, newAIMessage);
-    chatHistory.lastUpdated = Date.now();
-    await chatHistoryStorage.setChatHistory(chatHistory);
+      const newUserMessage: ChatMessage = {
+        type: 'user',
+        content: query,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      const newAIMessage: ChatMessage = {
+        type: 'ai',
+        content: response,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      chatHistory.messages.push(newUserMessage, newAIMessage);
+      chatHistory.lastUpdated = Date.now();
+      await chatHistoryStorage.setChatHistory(chatHistory);
+    }
 
     return response;
   } catch (error) {
@@ -155,12 +167,12 @@ async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse
 
     chrome.runtime.sendMessage({ type: 'LOADING_UPDATE', message: 'Making Jina API request...' });
     const jinaResponse = await makeJinaRequest(JINA_API_KEY, currentUrl);
-
+    const summary = await generateSummary(jinaResponse.content!);
+    await chatHistoryStorage.addURLVisit(currentUrl, summary);
     const existingChatHistory = await chatHistoryStorage.getChatHistory(currentUrl);
 
     if (existingChatHistory && existingChatHistory.id === currentUrl) {
       chrome.runtime.sendMessage({ type: 'LOADING_UPDATE', message: 'Loading existing chat history...' });
-      await chatHistoryStorage.addURLVisit(currentUrl);
       return {
         ...jinaResponse,
         chatHistory: existingChatHistory,
@@ -177,7 +189,6 @@ async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse
       };
 
       await chatHistoryStorage.setChatHistory(newChatHistory);
-      await chatHistoryStorage.addURLVisit(currentUrl);
 
       return {
         ...jinaResponse,
@@ -187,6 +198,44 @@ async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse
   } catch (error) {
     console.error('Error in processCurrentTab:', error);
     return { error: error instanceof Error ? error.message : 'An unexpected error occurred' };
+  }
+}
+
+async function generateSummary(context: string): Promise<string> {
+  try {
+    ANTHROPIC_API_KEY = ANTHROPIC_API_KEY || (await getStorageItem('anthropicApiKey'));
+    if (!ANTHROPIC_API_KEY) {
+      throw new Error('Anthropic API key is not set.');
+    }
+
+    const requestBody: AnthropicRequestBody = {
+      model: 'claude-3-5-sonnet-20240620',
+      max_tokens: 300,
+      system: [
+        {
+          type: 'text',
+          text: 'You are an AI assistant designed to create concise summaries of web page content.',
+        },
+        {
+          type: 'text',
+          text: `Context: ${context}`,
+          cache_control: { type: 'ephemeral' },
+        },
+      ],
+      messages: [
+        {
+          role: 'user',
+          content:
+            'Provide a concise summary of the main points from the given context. The summary should be about 2-3 sentences long.',
+        },
+      ],
+    };
+
+    const data = await makeAnthropicRequest(ANTHROPIC_API_KEY, requestBody);
+    return data.content[0].text.trim();
+  } catch (error) {
+    console.error('Error generating summary:', error);
+    return '';
   }
 }
 

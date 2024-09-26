@@ -3,6 +3,8 @@ import LoadingSpinner from './LoadingSpinner';
 import ChatWindow from './ChatWindow';
 import type { JinaAIResponse, ChatHistoryResponse } from '@extension/shared';
 import SettingsIcon from './SettingsIcon';
+import { chatHistoryStorage } from '@extension/storage';
+import HistorySearch from './HistorySearch';
 
 type ResponseType = JinaAIResponse | ChatHistoryResponse | { error: string };
 
@@ -11,6 +13,7 @@ function Popup() {
   const [loadingMessage, setLoadingMessage] = useState('Processing current page...');
   const [result, setResult] = useState<ResponseType | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'chat' | 'history'>('chat');
 
   useEffect(() => {
     let timeoutId: number;
@@ -82,7 +85,11 @@ function Popup() {
     } else if (result && !('error' in result)) {
       return (
         <div className="w-full h-full">
-          <ChatWindow initialContent={result} initialQueries={result.chatHistory.queries} />
+          {activeTab === 'chat' ? (
+            <ChatWindow initialContent={result} initialQueries={result.chatHistory.queries} />
+          ) : (
+            <HistorySearch />
+          )}
         </div>
       );
     } else {
@@ -100,7 +107,19 @@ function Popup() {
           <SettingsIcon />
         </button>
       </div>
-      <div className="flex-grow flex flex-col justify-center items-center p-4">{renderContent()}</div>
+      <div className="flex border-b">
+        <button
+          className={`flex-1 py-2 px-4 ${activeTab === 'chat' ? 'bg-blue-100 border-b-2 border-blue-500' : ''}`}
+          onClick={() => setActiveTab('chat')}>
+          Chat
+        </button>
+        <button
+          className={`flex-1 py-2 px-4 ${activeTab === 'history' ? 'bg-blue-100 border-b-2 border-blue-500' : ''}`}
+          onClick={() => setActiveTab('history')}>
+          History Search
+        </button>
+      </div>
+      <div className="flex-grow flex flex-col justify-center items-center p-4 overflow-y-auto">{renderContent()}</div>
     </div>
   );
 }

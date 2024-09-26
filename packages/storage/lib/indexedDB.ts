@@ -8,11 +8,11 @@ const DB_VERSION = 2;
 export interface URLHistoryDBItem {
   url: string;
   lastVisited: number;
-  vectorizedSummary: number[]; // This will be implemented later
+  summary: string;
 }
 
 export interface ChatHistoryDBItem {
-  id: string; // This will be the URL
+  id: string; // The webpage URL
   messages: ChatMessage[];
   queries: string[];
   lastUpdated: number;

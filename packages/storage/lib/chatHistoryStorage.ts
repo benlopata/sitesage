@@ -4,10 +4,10 @@ export const chatHistoryStorage = {
   init: async (): Promise<void> => {
     indexedDBStorage.init();
   },
-  addURLVisit: async (url: string, vectorizedSummary: number[] = []): Promise<void> => {
+  addURLVisit: async (url: string, summary: string = ''): Promise<void> => {
     const item: URLHistoryDBItem = {
       url,
-      vectorizedSummary,
+      summary,
       lastVisited: Date.now(),
     };
     await indexedDBStorage.addURLVisit(item);

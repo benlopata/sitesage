@@ -13,6 +13,11 @@ interface ChatMessage {
   content: string;
 }
 
+interface HistoryResult {
+  url: string;
+  lastVisited: number;
+}
+
 const markdownOptions = {
   overrides: {
     h1: { props: { className: 'text-2xl font-bold mt-6 mb-4' } },
@@ -53,6 +58,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [historyResults, setHistoryResults] = useState<HistoryResult[]>([]);
+  const [isHistorySearch, setIsHistorySearch] = useState<boolean>(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,6 +141,22 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
   useEffect(() => {
     debouncedAdjustTextareaHeight();
   }, [userQuery, debouncedAdjustTextareaHeight]);
+
+  const renderHistoryResults = () => (
+    <div className="mt-4">
+      <h3 className="text-lg font-semibold mb-2">Search Results</h3>
+      <ul className="space-y-2">
+        {historyResults.map((result, index) => (
+          <li key={index} className="bg-white shadow rounded-lg p-3">
+            <a href={result.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+              {result.url}
+            </a>
+            <p className="text-sm text-gray-500 mt-1">Last visited: {new Date(result.lastVisited).toLocaleString()}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 
   const toggleQueriesExpanded = () => {
     setIsQueriesExpanded(prev => !prev);
