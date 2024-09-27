@@ -7,8 +7,8 @@ const DB_VERSION = 2;
 
 export interface URLHistoryDBItem {
   url: string;
-  lastVisited: number;
   summary: string;
+  lastVisited?: number;
 }
 
 export interface ChatHistoryDBItem {
@@ -59,6 +59,29 @@ export const indexedDBStorage = {
 
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve();
+    });
+  },
+
+  async updateURLLastVisited(url: string, lastVisited: number): Promise<void> {
+    if (!db) await this.init();
+    console.log('Updating last access time for current page.');
+    return new Promise((resolve, reject) => {
+      const transaction = db!.transaction(URL_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(URL_STORE_NAME);
+      const getRequest = store.get(url);
+
+      getRequest.onerror = () => reject(getRequest.error);
+      getRequest.onsuccess = () => {
+        const item = getRequest.result;
+        if (item) {
+          item.lastVisited = lastVisited;
+          const putRequest = store.put(item);
+          putRequest.onerror = () => reject(putRequest.error);
+          putRequest.onsuccess = () => resolve();
+        } else {
+          reject(new Error('URL not found'));
+        }
+      };
     });
   },
 

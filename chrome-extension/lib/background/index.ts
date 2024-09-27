@@ -1,6 +1,6 @@
 import type { AnthropicRequestBody, ChatHistoryResponse, ChatMessage, JinaAIResponse } from '@extension/shared';
 import { getStorageItem, makeAnthropicRequest, makeJinaRequest } from './apiUtils';
-import { type ChatHistoryDBItem, chatHistoryStorage } from '@extension/storage';
+import { type ChatHistoryDBItem, chatHistoryStorage, type URLHistoryDBItem } from '@extension/storage';
 
 // API Key Storage
 let ANTHROPIC_API_KEY: string | undefined;
@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
 
 async function processQuery(
   query: string,
-  url: string,
+  pageData: string,
   isHistorySearch: boolean = false,
 ): Promise<string | { error: string }> {
   try {
@@ -73,11 +73,11 @@ async function processQuery(
     let context: string;
     if (isHistorySearch) {
       // Fetch all URL histories and create a context string
-      const urlHistories = await chatHistoryStorage.getURLHistory();
+      const urlHistories = (await chatHistoryStorage.getURLHistory()) as unknown as Array<URLHistoryDBItem>;
       context = urlHistories.map(history => `URL: ${history.url}\nSummary: ${history.summary}`).join('\n\n');
     } else {
       // Use the stored page content for the current URL
-      context = currentPageContent[url];
+      context = pageData;
       if (!context) {
         return { error: 'Page content not found. Please refresh the page and try again.' };
       }
@@ -107,6 +107,7 @@ async function processQuery(
 
     if (!isHistorySearch) {
       // Update chat history for non-history searches
+      const url = await getCurrentTabUrl();
       const chatHistory = (await chatHistoryStorage.getChatHistory(url)) || {
         id: url,
         messages: [],
@@ -167,10 +168,22 @@ async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse
 
     chrome.runtime.sendMessage({ type: 'LOADING_UPDATE', message: 'Making Jina API request...' });
     const jinaResponse = await makeJinaRequest(JINA_API_KEY, currentUrl);
-    const summary = await generateSummary(jinaResponse.content!);
-    await chatHistoryStorage.addURLVisit(currentUrl, summary);
-    const existingChatHistory = await chatHistoryStorage.getChatHistory(currentUrl);
 
+    // URL History - non-blocking I/O
+    chatHistoryStorage.getURLHistory(currentUrl).then(hist => {
+      if (!hist) {
+        // Generates summary for page content and stores DB record
+        generateSummary(jinaResponse.content!).then(summary =>
+          chatHistoryStorage.addURLVisit({ url: currentUrl, summary }),
+        );
+      } else {
+        // Strictly updates access time
+        chatHistoryStorage.addURLVisit({ url: currentUrl });
+      }
+    });
+
+    // ChatHistory - blocking I/O
+    const existingChatHistory = await chatHistoryStorage.getChatHistory(currentUrl);
     if (existingChatHistory && existingChatHistory.id === currentUrl) {
       chrome.runtime.sendMessage({ type: 'LOADING_UPDATE', message: 'Loading existing chat history...' });
       return {

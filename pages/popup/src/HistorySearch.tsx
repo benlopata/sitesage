@@ -1,15 +1,9 @@
 import React, { useState } from 'react';
-import { chatHistoryStorage } from '@extension/storage';
-
-interface HistoryResult {
-  url: string;
-  lastVisited: number;
-  summary: string;
-}
+import { chatHistoryStorage, type URLHistoryDBItem } from '@extension/storage';
 
 const HistorySearch: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<HistoryResult[]>([]);
+  const [searchResults, setSearchResults] = useState<URLHistoryDBItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -32,7 +26,7 @@ const HistorySearch: React.FC = () => {
       });
 
       const urls = response.split('\n').filter(url => url.trim() !== '');
-      const urlHistories = await chatHistoryStorage.getURLHistory();
+      const urlHistories = (await chatHistoryStorage.getURLHistory()) as Array<URLHistoryDBItem>;
       const results = urls.map(url => {
         const historyItem = urlHistories.find(item => item.url === url);
         return {

@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { JinaAIResponse } from '@extension/shared';
-import Markdown from 'markdown-to-jsx';
 import debounce from 'lodash/debounce';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
 interface ChatWindowProps {
   initialContent: JinaAIResponse;
@@ -9,57 +11,94 @@ interface ChatWindowProps {
 }
 
 interface ChatMessage {
-  type: 'user' | 'ai';
+  type: 'user' | 'ai' | 'system';
   content: string;
 }
 
-interface HistoryResult {
-  url: string;
-  lastVisited: number;
+interface ElementStyleMapping {
+  [key: string]: string;
 }
 
-const markdownOptions = {
-  overrides: {
-    h1: { props: { className: 'text-2xl font-bold mt-6 mb-4' } },
-    h2: { props: { className: 'text-xl font-semibold mt-5 mb-3' } },
-    h3: { props: { className: 'text-lg font-medium mt-4 mb-2' } },
-    h4: { props: { className: 'text-base font-medium mt-3 mb-2' } },
-    h5: { props: { className: 'text-sm font-medium mt-3 mb-2' } },
-    h6: { props: { className: 'text-sm font-medium mt-3 mb-2' } },
-    p: { props: { className: 'mb-4' } },
-    ul: { props: { className: 'list-disc pl-5 mb-4' } },
-    ol: { props: { className: 'list-decimal pl-5 mb-4' } },
-    li: { props: { className: 'mb-2' } },
-    a: { props: { className: 'text-blue-600 hover:underline' } },
-    blockquote: { props: { className: 'border-l-4 border-gray-300 pl-4 italic my-4' } },
-    code: {
-      props: {
-        className: (message: ChatMessage) =>
-          message.type === 'user' ? 'bg-blue-700 text-white rounded px-1 py-0.5' : 'bg-gray-100 rounded px-1 py-0.5',
-      },
-    },
-    pre: {
-      props: {
-        className: (message: ChatMessage) =>
-          message.type === 'user'
-            ? 'bg-blue-700 text-white rounded p-4 mb-4 overflow-x-auto'
-            : 'bg-gray-100 rounded p-4 mb-4 overflow-x-auto',
-      },
-    },
-    hr: { props: { className: 'my-8 border-t border-gray-300' } },
-  },
+const elementStyles: ElementStyleMapping = {
+  h1: 'text-2xl font-bold mt-6 mb-4',
+  h2: 'text-xl font-semibold mt-5 mb-3',
+  h3: 'text-lg font-medium mt-4 mb-2',
+  h4: 'text-base font-medium mt-3 mb-2',
+  h5: 'text-sm font-medium mt-3 mb-2',
+  h6: 'text-sm font-medium mt-3 mb-2',
+  p: 'mb-4',
+  ul: 'list-disc pl-5 mb-4',
+  ol: 'list-decimal pl-5 mb-4',
+  li: 'mb-2',
+  a: 'text-blue-600 hover:underline',
+  blockquote: 'border-l-4 border-gray-300 pl-4 italic my-4',
+  pre: 'mb-4',
+  hr: 'my-8 border-t border-gray-300',
 };
+
+const truncateTitle = (title: string, maxLength: number = 50): string => {
+  if (title.length <= maxLength) return title;
+  return title.substring(0, maxLength - 3) + '...';
+};
+
+type CodeBlockProps = {
+  inline?: boolean;
+  className?: string;
+  children: React.ReactNode;
+  [key: string]: unknown;
+};
+
+const CodeBlock: React.FC<CodeBlockProps> = ({ inline, className, children, ...props }) => {
+  const match = /language-(\w+)/.exec(className || '');
+  return !inline && match ? (
+    <SyntaxHighlighter style={vscDarkPlus} language={match[1]} PreTag="div" {...props}>
+      {String(children).replace(/\n$/, '')}
+    </SyntaxHighlighter>
+  ) : (
+    <code className={className} {...props}>
+      {children}
+    </code>
+  );
+};
+
+type CustomComponentProps = {
+  children?: React.ReactNode;
+  [key: string]: unknown;
+};
+function createComponent(tag: keyof JSX.IntrinsicElements, className: string) {
+  const Component = ({ children, ...props }: CustomComponentProps) =>
+    React.createElement(tag, { className, ...props }, children);
+  Component.displayName = `md-${tag.charAt(0).toUpperCase() + tag.slice(1)}`;
+  return Component;
+}
+
+const markdownComponents: Components = Object.entries(elementStyles).reduce(
+  (acc, [tag, className]) => ({
+    ...acc,
+    [tag]: createComponent(tag as keyof JSX.IntrinsicElements, className),
+  }),
+  {} as Components,
+);
+markdownComponents.code = CodeBlock as Components['code'];
 
 const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries }) => {
   const [userQuery, setUserQuery] = useState<string>('');
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>(initialContent.chatHistory.messages || []);
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => {
+    const messages = initialContent.chatHistory.messages || [];
+    if (initialContent.title) {
+      const titleMessage: ChatMessage = {
+        type: 'system',
+        content: truncateTitle(initialContent.title),
+      };
+      return [titleMessage, ...messages];
+    }
+    return messages;
+  });
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isQueriesExpanded, setIsQueriesExpanded] = useState<boolean>(true);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [historyResults, setHistoryResults] = useState<HistoryResult[]>([]);
-  const [isHistorySearch, setIsHistorySearch] = useState<boolean>(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,39 +181,28 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
     debouncedAdjustTextareaHeight();
   }, [userQuery, debouncedAdjustTextareaHeight]);
 
-  const renderHistoryResults = () => (
-    <div className="mt-4">
-      <h3 className="text-lg font-semibold mb-2">Search Results</h3>
-      <ul className="space-y-2">
-        {historyResults.map((result, index) => (
-          <li key={index} className="bg-white shadow rounded-lg p-3">
-            <a href={result.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-              {result.url}
-            </a>
-            <p className="text-sm text-gray-500 mt-1">Last visited: {new Date(result.lastVisited).toLocaleString()}</p>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-
   const toggleQueriesExpanded = () => {
     setIsQueriesExpanded(prev => !prev);
   };
 
   return (
     <div className="flex flex-col h-full">
-      {initialContent.title && (
-        <h1 className="text-xl font-bold p-4 bg-gray-100 text-center">{initialContent.title}</h1>
-      )}
       <div className="flex-grow overflow-y-auto p-4" ref={chatContainerRef}>
         {chatHistory.map((message, index) => (
-          <div key={index} className={`mb-4 ${message.type === 'user' ? 'text-right' : 'text-left'}`}>
+          <div
+            key={index}
+            className={`mb-4 ${
+              message.type === 'user' ? 'text-right' : message.type === 'system' ? 'text-center' : 'text-left'
+            }`}>
             <div
-              className={`inline-block p-2 rounded-lg ${
-                message.type === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-200'
+              className={`inline-block max-w-[90%] p-2 rounded-lg ${
+                message.type === 'user'
+                  ? 'bg-blue-500 text-white'
+                  : message.type === 'system'
+                    ? 'bg-gray-100 text-black text-lg font-bold'
+                    : 'bg-gray-200 text-black'
               }`}>
-              <Markdown options={markdownOptions}>{message.content}</Markdown>
+              <ReactMarkdown components={markdownComponents}>{message.content}</ReactMarkdown>{' '}
             </div>
           </div>
         ))}
