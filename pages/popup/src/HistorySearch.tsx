@@ -5,25 +5,41 @@ const HistorySearch: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<URLHistoryDBItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim() || isLoading) return;
 
     setIsLoading(true);
+    setError(null);
     try {
-      const response = await new Promise<string>(resolve => {
+      const response = await new Promise<string>((resolve, reject) => {
+        const timeoutId = setTimeout(() => {
+          reject(new Error('Search request timed out'));
+        }, 5000); // 30 seconds timeout
+
         chrome.runtime.sendMessage(
           {
-            action: 'processQuery',
+            action: 'processUserQuery',
             query: `/historysearch ${searchQuery}`,
-            isHistorySearch: true,
           },
           response => {
-            resolve(response as string);
+            clearTimeout(timeoutId);
+            if (chrome.runtime.lastError) {
+              reject(new Error(chrome.runtime.lastError.message));
+            } else if (typeof response !== 'string') {
+              reject(new Error('Invalid response from background script'));
+            } else {
+              resolve(response);
+            }
           },
         );
       });
+
+      if (!response) {
+        throw new Error('Empty response from background script');
+      }
 
       const urls = response.split('\n').filter(url => url.trim() !== '');
       const urlHistories = (await chatHistoryStorage.getURLHistory()) as Array<URLHistoryDBItem>;
@@ -38,6 +54,8 @@ const HistorySearch: React.FC = () => {
       setSearchResults(results);
     } catch (error) {
       console.error('Error searching history:', error);
+      setError(error instanceof Error ? error.message : 'An unknown error occurred');
+      setSearchResults([]);
     } finally {
       setIsLoading(false);
     }
@@ -60,6 +78,7 @@ const HistorySearch: React.FC = () => {
           {isLoading ? 'Searching...' : 'Search'}
         </button>
       </form>
+      {error && <p className="text-red-500 mb-4">{error}</p>}
       <div className="space-y-4">
         {searchResults.map((result, index) => (
           <div key={index} className="bg-white shadow rounded-lg p-3">

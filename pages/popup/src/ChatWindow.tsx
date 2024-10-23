@@ -83,7 +83,6 @@ function createComponent(tag: keyof JSX.IntrinsicElements, className: string) {
 
 const LatexRenderer: React.FC<{ value?: string }> = ({ value }) => {
   if (typeof value !== 'string') {
-    console.warn('LatexRenderer received non-string value:', value);
     return null;
   }
 
@@ -217,7 +216,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
               message.type === 'user' ? 'text-right' : message.type === 'system' ? 'text-center' : 'text-left'
             }`}>
             <div
-              className={`inline-block max-w-[90%] p-2 rounded-lg ${
+              className={`inline-block max-w-[95%] p-2 rounded-lg ${
                 message.type === 'user'
                   ? 'bg-blue-500 text-white'
                   : message.type === 'system'
