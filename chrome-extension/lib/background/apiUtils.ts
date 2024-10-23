@@ -74,3 +74,16 @@ export async function makeJinaRequest(apiKey: string, url: string): Promise<Omit
 
   return { url, title, content };
 }
+
+export async function getCurrentTabUrl(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+      const url = tabs[0]?.url;
+      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+        resolve(url);
+      } else {
+        reject(new Error('Unable to determine current URL'));
+      }
+    });
+  });
+}

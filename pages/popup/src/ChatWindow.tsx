@@ -1,7 +1,11 @@
+import 'katex/dist/katex.min.css';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { JinaAIResponse } from '@extension/shared';
 import debounce from 'lodash/debounce';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import { InlineMath, BlockMath } from 'react-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
@@ -18,6 +22,10 @@ interface ChatMessage {
 interface ElementStyleMapping {
   [key: string]: string;
 }
+
+type ExtendedComponents = Components & {
+  math: React.ComponentType<{ value?: string }>;
+};
 
 const elementStyles: ElementStyleMapping = {
   h1: 'text-2xl font-bold mt-6 mb-4',
@@ -65,6 +73,7 @@ type CustomComponentProps = {
   children?: React.ReactNode;
   [key: string]: unknown;
 };
+
 function createComponent(tag: keyof JSX.IntrinsicElements, className: string) {
   const Component = ({ children, ...props }: CustomComponentProps) =>
     React.createElement(tag, { className, ...props }, children);
@@ -72,14 +81,27 @@ function createComponent(tag: keyof JSX.IntrinsicElements, className: string) {
   return Component;
 }
 
-const markdownComponents: Components = Object.entries(elementStyles).reduce(
-  (acc, [tag, className]) => ({
-    ...acc,
-    [tag]: createComponent(tag as keyof JSX.IntrinsicElements, className),
-  }),
-  {} as Components,
-);
-markdownComponents.code = CodeBlock as Components['code'];
+const LatexRenderer: React.FC<{ value?: string }> = ({ value }) => {
+  if (typeof value !== 'string') {
+    console.warn('LatexRenderer received non-string value:', value);
+    return null;
+  }
+
+  const isBlock = value.includes('\n');
+  return isBlock ? <BlockMath math={value} /> : <InlineMath math={value} />;
+};
+
+const markdownComponents: ExtendedComponents = {
+  ...Object.entries(elementStyles).reduce(
+    (acc, [tag, className]) => ({
+      ...acc,
+      [tag]: createComponent(tag as keyof JSX.IntrinsicElements, className),
+    }),
+    {} as Components,
+  ),
+  code: CodeBlock as Components['code'],
+  math: LatexRenderer,
+};
 
 const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries }) => {
   const [userQuery, setUserQuery] = useState<string>('');
@@ -112,7 +134,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
     try {
       const response = await new Promise<string | { error: string }>(resolve => {
         chrome.runtime.sendMessage(
-          { action: 'processQuery', query: userQuery, context: initialContent.content },
+          { action: 'processUserQuery', query: userQuery, context: initialContent.content },
           response => {
             resolve(response);
           },
@@ -177,13 +199,13 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
 
   const debouncedAdjustTextareaHeight = useMemo(() => debounce(adjustTextareaHeight, 100), [adjustTextareaHeight]);
 
-  useEffect(() => {
-    debouncedAdjustTextareaHeight();
-  }, [userQuery, debouncedAdjustTextareaHeight]);
-
   const toggleQueriesExpanded = () => {
     setIsQueriesExpanded(prev => !prev);
   };
+
+  useEffect(() => {
+    debouncedAdjustTextareaHeight();
+  }, [userQuery, debouncedAdjustTextareaHeight]);
 
   return (
     <div className="flex flex-col h-full">
@@ -202,7 +224,9 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
                     ? 'bg-gray-100 text-black text-lg font-bold'
                     : 'bg-gray-200 text-black'
               }`}>
-              <ReactMarkdown components={markdownComponents}>{message.content}</ReactMarkdown>{' '}
+              <ReactMarkdown components={markdownComponents} remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                {message.content}
+              </ReactMarkdown>{' '}
             </div>
           </div>
         ))}

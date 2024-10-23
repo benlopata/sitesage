@@ -1,5 +1,5 @@
 import type { AnthropicRequestBody, ChatHistoryResponse, ChatMessage, JinaAIResponse } from '@extension/shared';
-import { getStorageItem, makeAnthropicRequest, makeJinaRequest } from './apiUtils';
+import { getCurrentTabUrl, getStorageItem, makeAnthropicRequest, makeJinaRequest } from './apiUtils';
 import { type ChatHistoryDBItem, chatHistoryStorage, type URLHistoryDBItem } from '@extension/storage';
 
 // API Key Storage
@@ -47,10 +47,10 @@ chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
   if (request.action === 'processCurrentTab') {
     processCurrentTab().then(sendResponse);
     return true;
-  } else if (request.action === 'processQuery') {
+  } else if (request.action === 'processUserQuery') {
     const isHistorySearch = request.query.startsWith('/historysearch');
     const query = isHistorySearch ? request.query.slice('/historysearch'.length).trim() : request.query;
-    processQuery(query, request.context, isHistorySearch).then(sendResponse);
+    processUserQuery(query, request.context, isHistorySearch).then(sendResponse);
     return true;
   } else if (request.action === 'generateQueries') {
     generateQueries(request.context).then(sendResponse);
@@ -58,7 +58,7 @@ chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
   }
 });
 
-async function processQuery(
+async function processUserQuery(
   query: string,
   pageData: string,
   isHistorySearch: boolean = false,
@@ -91,7 +91,7 @@ async function processQuery(
           type: 'text',
           text: isHistorySearch
             ? `You are an assistant that helps users find relevant web pages based on their query. You will be provided with a list of URLs and their summaries. Return only the URLs that are most relevant to the user's query, separated by newlines. Do not include any other text in your response.`
-            : `You are a helpful assistant. Use the provided context to answer the user's query. Use bolding, headings/subheadings and separators where appropriate. Do not preface your reply with a description and do not repeat the user's question.`,
+            : `You are a helpful assistant. Use the provided context to answer the user's query. Use bolding, headings/subheadings and separators where appropriate. Do not preface your reply with a description and do not repeat the user's question. When using mathematical expressions or formulas, wrap inline LaTeX in single dollar signs ($...$) and block LaTeX in double dollar signs ($$...$$).`,
         },
         {
           type: 'text',
@@ -137,19 +137,6 @@ async function processQuery(
     console.error('An unexpected error occurred.', error);
     return { error: 'An error occurred while processing the query.' };
   }
-}
-
-async function getCurrentTabUrl(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
-      const url = tabs[0]?.url;
-      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-        resolve(url);
-      } else {
-        reject(new Error('Unable to determine current URL'));
-      }
-    });
-  });
 }
 
 async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse | { error: string }> {
@@ -222,7 +209,7 @@ async function generateSummary(context: string): Promise<string> {
     }
 
     const requestBody: AnthropicRequestBody = {
-      model: 'claude-3-5-sonnet-20240620',
+      model: 'claude-3-5-haiku-20241022',
       max_tokens: 300,
       system: [
         {

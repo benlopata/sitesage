@@ -23,12 +23,19 @@
     "@extension/storage": "workspace:*",
     "@types/node": "^20.16.9",
     "@types/react-syntax-highlighter": "^15.5.13",
+    "katex": "^0.16.11",
+    "react-katex": "^3.0.1",
     "react-markdown": "^9.0.1",
-    "react-syntax-highlighter": "^15.5.0"
+    "react-mathjax": "^1.0.1",
+    "react-syntax-highlighter": "^15.5.0",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@extension/tailwindcss-config": "workspace:*",
     "@extension/tsconfig": "workspace:*",
-    "@extension/vite-config": "workspace:*"
+    "@extension/vite-config": "workspace:*",
+    "@types/react-katex": "^3.0.4",
+    "@types/react-mathjax": "^1.0.4"
   }
 }
