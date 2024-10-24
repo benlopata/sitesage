@@ -1,5 +1,6 @@
 import 'katex/dist/katex.min.css';
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import './Typing.css';
+import React, { useReducer, useMemo, useCallback, useRef, useEffect } from 'react';
 import type { JinaAIResponse } from '@extension/shared';
 import debounce from 'lodash/debounce';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -15,6 +16,7 @@ interface ChatWindowProps {
 }
 
 interface ChatMessage {
+  id: string;
   type: 'user' | 'ai' | 'system';
   content: string;
 }
@@ -44,10 +46,19 @@ const elementStyles: ElementStyleMapping = {
   hr: 'my-8 border-t border-gray-300',
 };
 
-const truncateTitle = (title: string, maxLength: number = 50): string => {
-  if (title.length <= maxLength) return title;
-  return title.substring(0, maxLength - 3) + '...';
+const truncateTitle = (title: string, maxLength = 50): string => {
+  return title.length > maxLength ? title.slice(0, maxLength) + '...' : title;
 };
+
+function Typing() {
+  return (
+    <div className="typing_indicator flex flex-row gap-2 h-7 px-3 rounded-full bg-gray-100 justify-center items-center w-min">
+      <div className="typing_dot bg-gray-300 rounded-full h-2 w-2"></div>
+      <div className="typing_dot bg-gray-300 rounded-full h-2 w-2"></div>
+      <div className="typing_dot bg-gray-300 rounded-full h-2 w-2"></div>
+    </div>
+  );
+}
 
 type CodeBlockProps = {
   inline?: boolean;
@@ -102,65 +113,106 @@ const markdownComponents: ExtendedComponents = {
   math: LatexRenderer,
 };
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries }) => {
-  const [userQuery, setUserQuery] = useState<string>('');
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => {
-    const messages = initialContent.chatHistory.messages || [];
-    if (initialContent.title) {
-      const titleMessage: ChatMessage = {
-        type: 'system',
-        content: truncateTitle(initialContent.title),
+type ChatState = {
+  chatHistory: ChatMessage[];
+  userQuery: string;
+  isLoading: boolean;
+  isQueriesExpanded: boolean;
+  historyIndex: number;
+  error: string | null;
+};
+
+type ChatAction =
+  | { type: 'SET_USER_QUERY'; payload: string }
+  | { type: 'ADD_MESSAGE'; payload: ChatMessage }
+  | { type: 'UPDATE_MESSAGE'; payload: { id: string; content: string } }
+  | { type: 'SET_LOADING'; payload: boolean }
+  | { type: 'TOGGLE_QUERIES' }
+  | { type: 'SET_HISTORY_INDEX'; payload: number }
+  | { type: 'SET_ERROR'; payload: string | null };
+
+const chatReducer = (state: ChatState, action: ChatAction): ChatState => {
+  switch (action.type) {
+    case 'SET_USER_QUERY':
+      return { ...state, userQuery: action.payload };
+    case 'ADD_MESSAGE':
+      return { ...state, chatHistory: [...state.chatHistory, action.payload] };
+    case 'UPDATE_MESSAGE':
+      return {
+        ...state,
+        chatHistory: state.chatHistory.map(msg =>
+          msg.id === action.payload.id ? { ...msg, content: action.payload.content } : msg,
+        ),
       };
-      return [titleMessage, ...messages];
-    }
-    return messages;
+    case 'SET_LOADING':
+      return { ...state, isLoading: action.payload };
+    case 'TOGGLE_QUERIES':
+      return { ...state, isQueriesExpanded: !state.isQueriesExpanded };
+    case 'SET_HISTORY_INDEX':
+      return { ...state, historyIndex: action.payload };
+    case 'SET_ERROR':
+      return { ...state, error: action.payload };
+    default:
+      return state;
+  }
+};
+
+const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries }) => {
+  const [state, dispatch] = useReducer(chatReducer, {
+    chatHistory: initialContent.title
+      ? [
+          { id: 'initial-system', type: 'system', content: truncateTitle(initialContent.title) },
+          ...initialContent.chatHistory.messages.map((msg, index) => ({ ...msg, id: `initial-${index}` })),
+        ]
+      : initialContent.chatHistory.messages.map((msg, index) => ({ ...msg, id: `initial-${index}` })),
+    userQuery: '',
+    isLoading: false,
+    isQueriesExpanded: true,
+    historyIndex: -1,
+    error: null,
   });
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [isQueriesExpanded, setIsQueriesExpanded] = useState<boolean>(true);
-  const [historyIndex, setHistoryIndex] = useState<number>(-1);
+
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userQuery.trim() || isLoading) return;
-    setIsLoading(true);
-    setIsQueriesExpanded(false);
-    const newQuestion: ChatMessage = { type: 'user', content: userQuery };
-    setChatHistory(prev => [...prev, newQuestion, { type: 'ai', content: '...' }]);
-    setUserQuery('');
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!state.userQuery.trim() || state.isLoading) return;
+      dispatch({ type: 'SET_LOADING', payload: true });
 
-    try {
-      const response = await new Promise<string | { error: string }>(resolve => {
-        chrome.runtime.sendMessage(
-          { action: 'processUserQuery', query: userQuery, context: initialContent.content },
-          response => {
-            resolve(response);
-          },
-        );
-      });
+      const userMessageId = Date.now().toString();
+      const aiMessageId = (Date.now() + 1).toString();
 
-      setChatHistory(prev => {
-        const newHistory = [...prev];
+      dispatch({ type: 'ADD_MESSAGE', payload: { id: userMessageId, type: 'user', content: state.userQuery } });
+      dispatch({ type: 'ADD_MESSAGE', payload: { id: aiMessageId, type: 'ai', content: '' } });
+      dispatch({ type: 'SET_USER_QUERY', payload: '' });
+
+      try {
+        const response = await new Promise<string | { error: string }>(resolve => {
+          chrome.runtime.sendMessage(
+            { action: 'processUserQuery', query: state.userQuery, context: initialContent.content },
+            response => {
+              resolve(response);
+            },
+          );
+        });
+
         if (typeof response === 'string') {
-          newHistory[newHistory.length - 1] = { type: 'ai', content: response };
+          dispatch({ type: 'UPDATE_MESSAGE', payload: { id: aiMessageId, content: response } });
         } else {
-          newHistory[newHistory.length - 1] = { type: 'ai', content: `Error: ${response.error}` };
+          dispatch({ type: 'SET_ERROR', payload: response.error });
         }
-        return newHistory;
-      });
-    } catch (error) {
-      console.error('Error processing query:', error);
-      setChatHistory(prev => {
-        const newHistory = [...prev];
-        newHistory[newHistory.length - 1] = { type: 'ai', content: 'Error processing query. Please try again.' };
-        return newHistory;
-      });
-    } finally {
-      setIsLoading(false);
-      setHistoryIndex(-1);
-    }
-  };
+      } catch (error) {
+        console.error('Error processing query:', error);
+        dispatch({ type: 'SET_ERROR', payload: 'Error processing query. Please try again.' });
+      } finally {
+        dispatch({ type: 'SET_LOADING', payload: false });
+        dispatch({ type: 'SET_HISTORY_INDEX', payload: -1 });
+      }
+    },
+    [state.userQuery, state.isLoading, initialContent.content],
+  );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -170,21 +222,24 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
   };
 
   const handleKeyUp = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const userMessages = chatHistory.filter(msg => msg.type === 'user');
+    const userMessages = state.chatHistory.filter(msg => msg.type === 'user');
 
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (historyIndex < userMessages.length - 1) {
-        const newIndex = historyIndex + 1;
-        setHistoryIndex(newIndex);
-        setUserQuery(userMessages[userMessages.length - 1 - newIndex].content);
+      if (state.historyIndex < userMessages.length - 1) {
+        const newIndex = state.historyIndex + 1;
+        dispatch({ type: 'SET_HISTORY_INDEX', payload: newIndex });
+        dispatch({ type: 'SET_USER_QUERY', payload: userMessages[userMessages.length - 1 - newIndex].content });
       }
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (historyIndex > -1) {
-        const newIndex = historyIndex - 1;
-        setHistoryIndex(newIndex);
-        setUserQuery(newIndex === -1 ? '' : userMessages[userMessages.length - 1 - newIndex].content);
+      if (state.historyIndex > -1) {
+        const newIndex = state.historyIndex - 1;
+        dispatch({ type: 'SET_HISTORY_INDEX', payload: newIndex });
+        dispatch({
+          type: 'SET_USER_QUERY',
+          payload: newIndex === -1 ? '' : userMessages[userMessages.length - 1 - newIndex].content,
+        });
       }
     }
   };
@@ -199,17 +254,17 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
   const debouncedAdjustTextareaHeight = useMemo(() => debounce(adjustTextareaHeight, 100), [adjustTextareaHeight]);
 
   const toggleQueriesExpanded = () => {
-    setIsQueriesExpanded(prev => !prev);
+    dispatch({ type: 'TOGGLE_QUERIES' });
   };
 
   useEffect(() => {
     debouncedAdjustTextareaHeight();
-  }, [userQuery, debouncedAdjustTextareaHeight]);
+  }, [state.userQuery, debouncedAdjustTextareaHeight]);
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-grow overflow-y-auto p-4" ref={chatContainerRef}>
-        {chatHistory.map((message, index) => (
+        {state.chatHistory.map((message, index) => (
           <div
             key={index}
             className={`mb-4 ${
@@ -223,26 +278,34 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
                     ? 'bg-gray-100 text-black text-lg font-bold'
                     : 'bg-gray-200 text-black'
               }`}>
-              <ReactMarkdown components={markdownComponents} remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {message.content}
-              </ReactMarkdown>{' '}
+              {message.type === 'ai' && message.content === '' ? (
+                <Typing />
+              ) : (
+                <ReactMarkdown
+                  components={markdownComponents}
+                  remarkPlugins={[remarkMath]}
+                  rehypePlugins={[rehypeKatex]}>
+                  {message.content}
+                </ReactMarkdown>
+              )}
             </div>
           </div>
         ))}
+        {state.error && <div className="text-red-500 mb-4">Error: {state.error}</div>}
       </div>
       <div className="p-4 border-t">
         <div className="mb-4">
           <button
             onClick={toggleQueriesExpanded}
             className="w-full px-3 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300 transition-colors">
-            {isQueriesExpanded ? 'Hide Suggested Queries' : 'Show Suggested Queries'}
+            {state.isQueriesExpanded ? 'Hide Suggested Queries' : 'Show Suggested Queries'}
           </button>
-          {isQueriesExpanded && initialQueries.length > 0 && (
+          {state.isQueriesExpanded && initialQueries.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {initialQueries.map((query, index) => (
                 <button
                   key={index}
-                  onClick={() => setUserQuery(query)}
+                  onClick={() => dispatch({ type: 'SET_USER_QUERY', payload: query })}
                   className="px-3 py-1 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200 transition-colors">
                   {query}
                 </button>
@@ -255,8 +318,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
             ref={textareaRef}
             className="flex-grow p-2 border rounded-lg resize-none"
             rows={1}
-            value={userQuery}
-            onChange={e => setUserQuery(e.target.value)}
+            value={state.userQuery}
+            onChange={e => dispatch({ type: 'SET_USER_QUERY', payload: e.target.value })}
             onKeyDown={handleKeyDown}
             onKeyUp={handleKeyUp}
             placeholder="Type your message..."
@@ -264,8 +327,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
           <button
             type="submit"
             className="ml-2 px-4 py-2 bg-blue-500 text-white rounded-lg disabled:bg-gray-400"
-            disabled={isLoading || !userQuery.trim()}>
-            {isLoading ? 'Sending...' : 'Send'}
+            disabled={state.isLoading || !state.userQuery.trim()}>
+            {state.isLoading ? 'Sending...' : 'Send'}
           </button>
         </form>
       </div>

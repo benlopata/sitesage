@@ -55,7 +55,7 @@ const HistorySearch: React.FC = () => {
   };
 
   return (
-    <div className="w-[280px] p-2 max-h-[600px] overflow-y-auto">
+    <div className="w-full p-2 max-h-[600px] overflow-y-auto">
       <form onSubmit={handleSearch} className="mb-2">
         <input
           type="text"

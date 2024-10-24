@@ -25,7 +25,7 @@ function Popup() {
       return <p className="text-red-500">{error}</p>;
     } else if (result && !('error' in result)) {
       return (
-        <div className="w-full h-full">
+        <div className="w-full h-full overflow-hidden">
           {activeTab === 'chat' ? (
             <ChatWindow initialContent={result} initialQueries={result.chatHistory.queries} />
           ) : (
@@ -39,7 +39,7 @@ function Popup() {
   };
 
   return (
-    <div className="flex flex-col h-[600px] bg-white">
+    <div className="flex flex-col h-[600px] w-[300px]">
       <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
         <h1 className="text-xl font-bold">SiteSage</h1>
         <button
@@ -60,9 +60,7 @@ function Popup() {
           History Search
         </button>
       </div>
-      <div className="flex-grow overflow-y-auto">
-        <div className="h-full flex flex-col justify-center items-center p-4">{renderContent()}</div>
-      </div>
+      <div className="flex-grow overflow-hidden">{renderContent()}</div>
     </div>
   );
 }
