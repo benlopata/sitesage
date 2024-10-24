@@ -5,12 +5,12 @@ export const chatHistoryStorage = {
     indexedDBStorage.init();
   },
 
-  getURLHistory: async (url?: string): Promise<URLHistoryDBItem[] | URLHistoryDBItem | null> => {
+  getURLHistory: async (url?: string): Promise<URLHistoryDBItem | URLHistoryDBItem[] | null> => {
+    const allHistory = await indexedDBStorage.getURLHistory();
     if (url) {
-      const allHistory = await indexedDBStorage.getURLHistory();
-      return allHistory.find(item => item.url === url) || null;
+      return (allHistory.find(item => item.url === url) as URLHistoryDBItem) || null;
     } else {
-      return await indexedDBStorage.getURLHistory();
+      return allHistory;
     }
   },
 
@@ -21,17 +21,17 @@ export const chatHistoryStorage = {
       throw new Error('URL is required');
     }
 
-    const existingItem = await chatHistoryStorage.getURLHistory(url);
+    const existingItem = (await chatHistoryStorage.getURLHistory(url)) as URLHistoryDBItem;
 
     if (existingItem) {
       await indexedDBStorage.updateURLLastVisited(url, lastVisited);
-    } else {
-      if (!summary || !summary.trim()) {
-        throw new Error('Summary is required for new URL entries');
+      if (summary && (!existingItem.summary || !existingItem.summary.trim() || summary !== existingItem.summary)) {
+        await indexedDBStorage.updateURLSummary(url, summary);
       }
+    } else {
       const newItem: URLHistoryDBItem = {
         url,
-        summary,
+        summary: summary || '',
         lastVisited,
       };
       await indexedDBStorage.addURLVisit(newItem);

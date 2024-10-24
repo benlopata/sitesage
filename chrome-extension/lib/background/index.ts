@@ -1,4 +1,10 @@
-import type { AnthropicRequestBody, ChatHistoryResponse, ChatMessage, JinaAIResponse } from '@extension/shared';
+import type {
+  AnthropicRequestBody,
+  ChatHistoryResponse,
+  ChatMessage,
+  JinaAIResponse,
+  URLHistoryItem,
+} from '@extension/shared';
 import { getCurrentTabUrl, getStorageItem, makeAnthropicRequest, makeJinaRequest } from './apiUtils';
 import { type ChatHistoryDBItem, chatHistoryStorage, type URLHistoryDBItem } from '@extension/storage';
 
@@ -158,8 +164,7 @@ async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse
 
     // URL History - non-blocking I/O
     chatHistoryStorage.getURLHistory(currentUrl).then(hist => {
-      if (!hist) {
-        // Generates summary for page content and stores DB record
+      if (!hist || !hist.summary || !hist.summary.trim() || hist.summary.includes("don't see any" || 'I apologize')) {
         generateSummary(jinaResponse.content!).then(summary =>
           chatHistoryStorage.addURLVisit({ url: currentUrl, summary }),
         );
@@ -173,6 +178,14 @@ async function processCurrentTab(): Promise<JinaAIResponse | ChatHistoryResponse
     const existingChatHistory = await chatHistoryStorage.getChatHistory(currentUrl);
     if (existingChatHistory && existingChatHistory.id === currentUrl) {
       chrome.runtime.sendMessage({ type: 'LOADING_UPDATE', message: 'Loading existing chat history...' });
+
+      if (!existingChatHistory.queries || existingChatHistory.queries.length !== 4) {
+        chrome.runtime.sendMessage({ type: 'LOADING_UPDATE', message: 'Generating queries...' });
+        const generatedQueries = await generateQueries(jinaResponse.content!);
+        existingChatHistory.queries = generatedQueries;
+        await chatHistoryStorage.setChatHistory(existingChatHistory);
+      }
+
       return {
         ...jinaResponse,
         chatHistory: existingChatHistory,

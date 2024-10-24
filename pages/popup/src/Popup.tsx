@@ -13,11 +13,6 @@ function Popup() {
     chrome.runtime.openOptionsPage();
   };
 
-  useEffect(() => {
-    // Set the body height to the maximum allowed by Chrome
-    document.body.style.height = '600px'; // Chrome's max popup height
-  }, []);
-
   const renderContent = () => {
     if (isLoading) {
       return (
@@ -44,7 +39,7 @@ function Popup() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-white">
+    <div className="flex flex-col h-[600px] bg-white">
       <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
         <h1 className="text-xl font-bold">SiteSage</h1>
         <button

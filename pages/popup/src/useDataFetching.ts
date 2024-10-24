@@ -49,7 +49,7 @@ export function useDataFetching() {
         // Set a new timeout to append "(this could take a while)" after some wait
         timeoutId = setTimeout(() => {
           setLoadingMessage(prevMessage => `${prevMessage} \n (this could take a moment)`);
-        }, 1750);
+        }, 2750);
       }
     };
 

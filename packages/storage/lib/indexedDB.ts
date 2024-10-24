@@ -62,6 +62,29 @@ export const indexedDBStorage = {
     });
   },
 
+  async updateURLSummary(url: string, summary: string): Promise<void> {
+    if (!db) await this.init();
+    console.log('Updating summary for URL:', url);
+    return new Promise((resolve, reject) => {
+      const transaction = db!.transaction(URL_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(URL_STORE_NAME);
+      const getRequest = store.get(url);
+
+      getRequest.onerror = () => reject(getRequest.error);
+      getRequest.onsuccess = () => {
+        const item = getRequest.result;
+        if (item) {
+          item.summary = summary;
+          const putRequest = store.put(item);
+          putRequest.onerror = () => reject(putRequest.error);
+          putRequest.onsuccess = () => resolve();
+        } else {
+          reject(new Error('URL not found'));
+        }
+      };
+    });
+  },
+
   async updateURLLastVisited(url: string, lastVisited: number): Promise<void> {
     if (!db) await this.init();
     console.log('Updating last access time for current page.');
@@ -123,6 +146,7 @@ export const indexedDBStorage = {
 
   async clearAllData(): Promise<void> {
     if (!db) await this.init();
+    console.log(`All data cleared for user.`);
     return new Promise((resolve, reject) => {
       const transaction = db!.transaction([URL_STORE_NAME, CHAT_STORE_NAME], 'readwrite');
       const urlStore = transaction.objectStore(URL_STORE_NAME);
