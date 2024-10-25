@@ -1,10 +1,4 @@
-import type {
-  AnthropicRequestBody,
-  ChatHistoryResponse,
-  ChatMessage,
-  JinaAIResponse,
-  URLHistoryItem,
-} from '@extension/shared';
+import type { AnthropicRequestBody, ChatHistoryResponse, ChatMessage, JinaAIResponse } from '@extension/shared';
 import { getCurrentTabUrl, getStorageItem, makeAnthropicRequest, makeJinaRequest } from './apiUtils';
 import { type ChatHistoryDBItem, chatHistoryStorage, type URLHistoryDBItem } from '@extension/storage';
 

@@ -1,6 +1,6 @@
 import 'katex/dist/katex.min.css';
 import './Typing.css';
-import React, { useReducer, useMemo, useCallback, useRef, useEffect } from 'react';
+import React, { useReducer, useMemo, useCallback, useRef, useEffect, useState } from 'react';
 import type { JinaAIResponse } from '@extension/shared';
 import debounce from 'lodash/debounce';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -9,6 +9,7 @@ import rehypeKatex from 'rehype-katex';
 import { InlineMath, BlockMath } from 'react-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { useTheme } from './useTheme';
 
 interface ChatWindowProps {
   initialContent: JinaAIResponse;
@@ -171,10 +172,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
     historyIndex: -1,
     error: null,
   });
-
+  const { theme } = useTheme();
+  const [queriesHeight, setQueriesHeight] = useState(0);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
+  const queriesContainerRef = useRef<HTMLDivElement>(null);
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
@@ -255,6 +257,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
 
   const toggleQueriesExpanded = () => {
     dispatch({ type: 'TOGGLE_QUERIES' });
+    if (!state.isQueriesExpanded && queriesContainerRef.current) {
+      setQueriesHeight(queriesContainerRef.current.scrollHeight);
+    } else {
+      setQueriesHeight(20);
+    }
   };
 
   useEffect(() => {
@@ -262,8 +269,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
   }, [state.userQuery, debouncedAdjustTextareaHeight]);
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-grow overflow-y-auto p-4" ref={chatContainerRef}>
+    <div className={`flex flex-col h-full ${theme === 'dark' ? 'dark' : ''}`}>
+      <div
+        className="flex-grow overflow-y-auto p-4 bg-white dark:bg-gray-900 transition-all duration-300 ease-in-out"
+        ref={chatContainerRef}
+        style={{ height: `calc(100% - ${queriesHeight + 40}px)` }}>
         {state.chatHistory.map((message, index) => (
           <div
             key={index}
@@ -275,8 +285,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
                 message.type === 'user'
                   ? 'bg-blue-500 text-white'
                   : message.type === 'system'
-                    ? 'bg-gray-100 text-black text-lg font-bold'
-                    : 'bg-gray-200 text-black'
+                    ? 'bg-gray-100 dark:bg-gray-700 text-black dark:text-white text-lg font-bold'
+                    : 'bg-gray-200 dark:bg-gray-600 text-black dark:text-white'
               }`}>
               {message.type === 'ai' && message.content === '' ? (
                 <Typing />
@@ -293,44 +303,48 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
         ))}
         {state.error && <div className="text-red-500 mb-4">Error: {state.error}</div>}
       </div>
-      <div className="p-4 border-t">
-        <div className="mb-4">
+      <div className="p-4 border-t dark:border-gray-700">
+        <div
+          className="mb-4 transition-all duration-300 ease-in-out"
+          style={{ maxHeight: state.isQueriesExpanded ? '200px' : '40', overflow: 'hidden' }}>
           <button
             onClick={toggleQueriesExpanded}
             className="w-full px-3 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300 transition-colors">
             {state.isQueriesExpanded ? 'Hide Suggested Queries' : 'Show Suggested Queries'}
           </button>
           {state.isQueriesExpanded && initialQueries.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="p-2 flex flex-wrap gap-2 overflow-y-auto" style={{ maxHeight: '146px' }}>
               {initialQueries.map((query, index) => (
                 <button
                   key={index}
                   onClick={() => dispatch({ type: 'SET_USER_QUERY', payload: query })}
-                  className="px-3 py-1 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200 transition-colors">
+                  className="px-3 py-1 bg-white dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg text-sm hover:bg-gray-200 dark:hover:bg-gray-500 transition-colors">
                   {query}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <form onSubmit={handleSubmit} className="flex items-center">
-          <textarea
-            ref={textareaRef}
-            className="flex-grow p-2 border rounded-lg resize-none"
-            rows={1}
-            value={state.userQuery}
-            onChange={e => dispatch({ type: 'SET_USER_QUERY', payload: e.target.value })}
-            onKeyDown={handleKeyDown}
-            onKeyUp={handleKeyUp}
-            placeholder="Type your message..."
-          />
-          <button
-            type="submit"
-            className="ml-2 px-4 py-2 bg-blue-500 text-white rounded-lg disabled:bg-gray-400"
-            disabled={state.isLoading || !state.userQuery.trim()}>
-            {state.isLoading ? 'Sending...' : 'Send'}
-          </button>
-        </form>
+        <div className="p-4 border-t dark:border-gray-700">
+          <form onSubmit={handleSubmit} className="flex items-center">
+            <textarea
+              ref={textareaRef}
+              className="flex-grow p-2 border rounded-lg resize-none"
+              rows={1}
+              value={state.userQuery}
+              onChange={e => dispatch({ type: 'SET_USER_QUERY', payload: e.target.value })}
+              onKeyDown={handleKeyDown}
+              onKeyUp={handleKeyUp}
+              placeholder="Type your message..."
+            />
+            <button
+              type="submit"
+              className="ml-2 px-4 py-2 bg-blue-500 text-white rounded-lg disabled:bg-gray-400"
+              disabled={state.isLoading || !state.userQuery.trim()}>
+              {state.isLoading ? 'Sending...' : 'Send'}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );
