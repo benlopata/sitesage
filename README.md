@@ -7,7 +7,6 @@ SiteSage is a powerful browser extension designed to enhance your web browsing e
 ## Features
 
 - **Smart Content Analysis**: Analyzes web pages to provide summaries and key insights.
-- **Custom New Tab Page**: Replaces your default new tab with a personalized dashboard.
 - **Popup Interface**: Quick access to SiteSage features via a convenient popup.
 - **DevTools Integration**: Advanced tools for developers accessible through browser DevTools.
 - **Side Panel Support**: Easy access to SiteSage features in a side panel (Chrome only).
