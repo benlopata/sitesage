@@ -264,6 +264,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
     }
   };
 
+  const handleQueryClick = (query: string) => {
+    dispatch({ type: 'SET_USER_QUERY', payload: query });
+    dispatch({ type: 'TOGGLE_QUERIES' }); // Hide queries when one is selected
+  };
+
   useEffect(() => {
     debouncedAdjustTextareaHeight();
   }, [state.userQuery, debouncedAdjustTextareaHeight]);
@@ -317,7 +322,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ initialContent, initialQueries 
               {initialQueries.map((query, index) => (
                 <button
                   key={index}
-                  onClick={() => dispatch({ type: 'SET_USER_QUERY', payload: query })}
+                  onClick={() => handleQueryClick(query)}
                   className="px-3 py-1 bg-white dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg text-sm hover:bg-gray-200 dark:hover:bg-gray-500 transition-colors">
                   {query}
                 </button>
