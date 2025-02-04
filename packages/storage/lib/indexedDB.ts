@@ -9,10 +9,12 @@ export interface URLHistoryDBItem {
   url: string;
   summary: string;
   lastVisited?: number;
+  sessionId: string;
 }
 
 export interface ChatHistoryDBItem {
   id: string; // The webpage URL
+  sessionId: string; // Langfuse trace session ID
   messages: ChatMessage[];
   queries: string[];
   lastUpdated: number;

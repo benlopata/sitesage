@@ -32,6 +32,7 @@ export const chatHistoryStorage = {
       const newItem: URLHistoryDBItem = {
         url,
         summary: summary || '',
+        sessionId: `session_${Date.now()}_${Math.random().toString(36).slice(2)}`,
         lastVisited,
       };
       await indexedDBStorage.addURLVisit(newItem);

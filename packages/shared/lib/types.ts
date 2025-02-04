@@ -18,9 +18,14 @@ export interface AnthropicRequestBody {
   max_tokens: number;
   system: Array<{ type: string; text: string; cache_control?: { type: string } }>;
   messages: Array<{
-    role: 'system' | 'user' | 'assistant';
+    role: 'user' | 'assistant';
     content: string;
   }>;
+  metadata?: {
+    sessionId?: string;
+    type: 'page_query' | 'history_search' | 'page_summary' | 'generate_queries';
+    chatHistoryId?: string;
+  };
 }
 
 export interface BaseItem {

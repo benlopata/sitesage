@@ -55,33 +55,33 @@ const HistorySearch: React.FC = () => {
   };
 
   return (
-    <div className="w-full p-2 max-h-[600px] overflow-y-auto">
+    <div className="w-full p-2 max-h-[600px] overflow-y-auto bg-white dark:bg-gray-800">
       <form onSubmit={handleSearch} className="mb-2">
         <input
           type="text"
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
           placeholder="Search history..."
-          className="w-full p-1 text-sm border rounded"
+          className="w-full p-1 text-sm border rounded dark:bg-gray-700 dark:text-white dark:border-gray-600"
         />
         <button
           type="submit"
-          className="mt-1 w-full px-2 py-1 text-sm bg-blue-500 text-white rounded disabled:bg-gray-400"
+          className="mt-1 w-full px-2 py-1 text-sm bg-blue-500 text-white rounded disabled:bg-gray-400 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700"
           disabled={isLoading}>
           {isLoading ? 'Searching...' : 'Search'}
         </button>
       </form>
-      {error && <p className="text-red-500 text-xs mb-2">{error}</p>}
+      {error && <p className="text-red-500 dark:text-red-400 text-xs mb-2">{error}</p>}
 
       {searchQuery ? (
         <div className="space-y-2">
           {filteredHistories.map((item, index) => (
-            <div key={index} className="bg-white shadow rounded p-2 text-xs">
+            <div key={index} className="bg-white dark:bg-gray-700 shadow rounded p-2 text-xs">
               <a
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-blue-600 hover:underline break-all"
+                className="text-blue-600 dark:text-blue-400 hover:underline break-all"
                 title={item.url}>
                 <span
                   dangerouslySetInnerHTML={{
@@ -89,11 +89,11 @@ const HistorySearch: React.FC = () => {
                   }}
                 />
               </a>
-              <p className="text-gray-500 mt-1">
+              <p className="text-gray-500 dark:text-white mt-1">
                 Last: {item.lastVisited ? new Date(item.lastVisited).toLocaleString() : 'N/A'}
               </p>
               {item.summary && (
-                <p className="mt-1 break-words">
+                <p className="mt-1 break-words dark:text-white">
                   <span dangerouslySetInnerHTML={{ __html: highlightText(item.summary, searchQuery) }} />
                 </p>
               )}
@@ -101,23 +101,23 @@ const HistorySearch: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="overflow-x-hidden">
+        <div className="overflow-x-hidden overflow-y-auto max-h-[500px]">
           <table className="w-full text-xs">
-            <thead className="bg-gray-50">
+            <thead className="bg-gray-50 dark:bg-gray-700 sticky top-0">
               <tr>
-                <th className="px-1 py-1 text-left">URL</th>
-                <th className="px-1 py-1 text-left w-24">Last Visited</th>
+                <th className="px-1 py-1 text-left dark:text-white">URL</th>
+                <th className="px-1 py-1 text-left w-24 dark:text-white">Last Visited</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="dark:text-gray-300">
               {allHistories.map((item, index) => (
-                <tr key={index} className="border-b">
+                <tr key={index} className="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                   <td className="px-1 py-1">
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-600 hover:underline break-all"
+                      className="text-blue-600 dark:text-blue-400 hover:underline break-all"
                       title={item.url}>
                       {item.url}
                     </a>
