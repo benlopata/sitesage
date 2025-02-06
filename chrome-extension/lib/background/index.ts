@@ -370,7 +370,7 @@ async function generateSummary(context: string): Promise<string> {
     };
 
     const data = await makeAnthropicRequest(ANTHROPIC_API_KEY, requestBody);
-    return data.trim();
+    return data.content[0].text.trim();
   } catch (error) {
     console.error('Error generating summary:', error);
     return '';
