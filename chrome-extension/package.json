@@ -18,7 +18,7 @@
   },
   "type": "module",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.36.3",
+    "@anthropic-ai/sdk": "^0.63.0",
     "@extension/shared": "workspace:*",
     "@extension/storage": "workspace:*",
     "langfuse": "^2.0.0",
